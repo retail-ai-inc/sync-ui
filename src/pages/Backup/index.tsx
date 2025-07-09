@@ -220,6 +220,13 @@ const JobList: React.FC = () => {
   // 跟踪正在运行的任务
   const [runningTasks, setRunningTasks] = useState<Set<string>>(new Set());
 
+  // 跟踪正在轮询的任务，用于清理定时器
+  // 修改说明：备份执行API已从同步改为异步，现在的流程是：
+  // 1. 调用 /api/backup/execute/{jobId} 获取 taskId
+  // 2. 使用 taskId 轮询 /api/backup/status/{taskId} 获取状态
+  // 3. 根据状态 (running/completed/failed) 更新UI
+  const [pollingTasks, setPollingTasks] = useState<Map<string, NodeJS.Timeout>>(new Map());
+
   // 添加搜索输入框引用
   const searchInputRef = useRef<any>(null);
 
@@ -325,11 +332,23 @@ const JobList: React.FC = () => {
         if (job.database.fields) {
           Object.keys(job.database.fields).forEach((table) => {
             if (typeof job.database.fields[table] === 'string') {
-              // 如果是字符串，拆分为数组
-              selectedFields[table] = [job.database.fields[table] as string];
+              const fieldValue = job.database.fields[table] as string;
+              // 如果是"all"标识符，直接使用
+              if (fieldValue === 'all') {
+                selectedFields[table] = ['all'];
+              } else {
+                // 如果是字符串，拆分为数组
+                selectedFields[table] = [fieldValue];
+              }
             } else if (Array.isArray(job.database.fields[table])) {
-              // 如果已经是数组，直接使用
-              selectedFields[table] = job.database.fields[table] as unknown as string[];
+              const fieldArray = job.database.fields[table] as unknown as string[];
+              // 如果数组包含"all"标识符，直接使用
+              if (fieldArray.includes('all')) {
+                selectedFields[table] = ['all'];
+              } else {
+                // 如果已经是数组，直接使用
+                selectedFields[table] = fieldArray;
+              }
             }
           });
         }
@@ -425,11 +444,23 @@ const JobList: React.FC = () => {
           if (item.database && item.database.fields) {
             Object.keys(item.database.fields).forEach((table) => {
               if (typeof item.database.fields[table] === 'string') {
-                // 如果是字符串，转换为数组
-                fields[table] = [item.database.fields[table]];
+                const fieldValue = item.database.fields[table];
+                // 如果是"all"标识符，直接使用
+                if (fieldValue === 'all') {
+                  fields[table] = ['all'];
+                } else {
+                  // 如果是字符串，转换为数组
+                  fields[table] = [fieldValue];
+                }
               } else if (Array.isArray(item.database.fields[table])) {
-                // 如果已经是数组，直接使用
-                fields[table] = item.database.fields[table];
+                const fieldArray = item.database.fields[table];
+                // 如果数组包含"all"标识符，直接使用
+                if (fieldArray.includes('all')) {
+                  fields[table] = ['all'];
+                } else {
+                  // 如果已经是数组，直接使用
+                  fields[table] = fieldArray;
+                }
               }
             });
           }
@@ -475,6 +506,27 @@ const JobList: React.FC = () => {
         // 清理运行状态标记，因为我们获取到了最新的实际状态
         setRunningTasks(new Set());
 
+        // 清理已完成任务的轮询定时器
+        const completedTasks = Array.from(pollingTasks.keys()).filter((taskId) => {
+          const jobId = taskId.split('_')[1]; // 假设taskId格式为 backup_jobId_timestamp
+          const job = mappedData.find((j: BackupJob) => j.id === jobId);
+          return job && job.lastExecution && job.lastExecution.status !== 'running';
+        });
+
+        if (completedTasks.length > 0) {
+          setPollingTasks((prev) => {
+            const newMap = new Map(prev);
+            completedTasks.forEach((taskId) => {
+              const timer = newMap.get(taskId);
+              if (timer) {
+                clearTimeout(timer);
+                newMap.delete(taskId);
+              }
+            });
+            return newMap;
+          });
+        }
+
         console.log('获取到的任务数据:', mappedData);
         if (mappedData.length > 0) {
           console.log('字段映射结果示例:', mappedData[0].database.fields || {});
@@ -501,6 +553,33 @@ const JobList: React.FC = () => {
   useEffect(() => {
     fetchJobs();
   }, []);
+
+  // 使用ref来保存当前的pollingTasks，确保在清理时能获取到最新值
+  const pollingTasksRef = useRef<Map<string, NodeJS.Timeout>>(new Map());
+
+  // 同步pollingTasks状态到ref
+  useEffect(() => {
+    pollingTasksRef.current = pollingTasks;
+  }, [pollingTasks]);
+
+  // 在组件卸载时清理所有轮询定时器
+  useEffect(() => {
+    return () => {
+      // 清理所有正在进行的轮询定时器
+      pollingTasksRef.current.forEach((timer) => {
+        clearTimeout(timer);
+      });
+      pollingTasksRef.current.clear();
+    };
+  }, []);
+
+  // 监听pollingTasks变化，确保在状态更新时清理已完成的任务
+  useEffect(() => {
+    // 这个effect主要用于调试和监控
+    if (pollingTasks.size > 0) {
+      console.log('当前正在轮询的任务:', Array.from(pollingTasks.keys()));
+    }
+  }, [pollingTasks]);
 
   // 获取数据库表字段
   const fetchTableFields = async (tableName: string, formData: JobFormData) => {
@@ -646,8 +725,8 @@ const JobList: React.FC = () => {
 
     stringTargetKeys.forEach((table) => {
       if (!newSelectedFields[table] && tableFields[table]) {
-        // 默认选择所有字段
-        newSelectedFields[table] = [...tableFields[table]];
+        // 默认选择所有字段，使用"all"标识符
+        newSelectedFields[table] = ['all'];
       }
     });
 
@@ -681,6 +760,9 @@ const JobList: React.FC = () => {
       const selectedFieldsForTable = jobFormData.selectedFields[tableName] || [];
       console.log(`表 ${tableName} 的已选择字段:`, selectedFieldsForTable);
 
+      // 检查是否选择了所有字段（使用"all"标识符）
+      const isSelectAll = selectedFieldsForTable.includes('all');
+
       const fieldItems: FieldItem[] = tableFields[tableName].map((field) => ({
         key: field,
         name: field,
@@ -692,7 +774,7 @@ const JobList: React.FC = () => {
               : field.includes('price') || field.includes('amount')
                 ? 'Number'
                 : 'String',
-        selected: selectedFieldsForTable.includes(field),
+        selected: isSelectAll || selectedFieldsForTable.includes(field),
       }));
 
       setFieldDataSource(fieldItems);
@@ -706,12 +788,17 @@ const JobList: React.FC = () => {
     if (!currentTable) return;
 
     const selectedFields = selectedRowKeys as string[];
+    const allFields = tableFields[currentTable] || [];
+
+    // 如果选择了所有字段，使用特殊标识符 "all"
+    const isSelectAll = selectedFields.length === allFields.length && allFields.length > 0;
+    const fieldsToStore = isSelectAll ? ['all'] : selectedFields;
 
     setJobFormData({
       ...jobFormData,
       selectedFields: {
         ...jobFormData.selectedFields,
-        [currentTable]: selectedFields,
+        [currentTable]: fieldsToStore,
       },
     });
 
@@ -1315,28 +1402,195 @@ const JobList: React.FC = () => {
     };
 
     try {
-      // 调用真实API
+      // 调用异步执行API
       const response = await fetch(`/api/backup/execute/${jobId}`, {
         method: 'POST',
       });
 
       const result = await response.json();
 
-      if (result.success) {
+      if (result.success && result.taskId) {
         message.success(intl.formatMessage({ id: 'pages.backup.messages.taskRunning' }));
 
-        // 刷新任务列表，以获取最新状态
-        setTimeout(async () => {
-          await fetchJobs();
-          // 移除运行状态标记
-          setRunningTasks((prev) => {
-            const newSet = new Set(prev);
-            newSet.delete(jobId);
-            return newSet;
-          });
-        }, 3000);
+        // 开始轮询任务状态
+        const pollTaskStatus = async (taskId: string) => {
+          const maxPollingTime = 30 * 60 * 1000; // 30分钟最大轮询时间
+          const pollingInterval = 3000; // 3秒轮询间隔
+          const startTime = Date.now();
+
+          // 清理轮询定时器的函数
+          const clearPollingTimer = () => {
+            setPollingTasks((prev) => {
+              const newMap = new Map(prev);
+              const timer = newMap.get(taskId);
+              if (timer) {
+                clearTimeout(timer);
+                newMap.delete(taskId);
+              }
+              return newMap;
+            });
+          };
+
+          const poll = async () => {
+            try {
+              const statusResponse = await fetch(`/api/backup/status/${taskId}`, {
+                method: 'GET',
+              });
+
+              const statusResult = await statusResponse.json();
+
+              if (statusResult.status === 'completed') {
+                // 任务成功完成
+                updateJobStatus('success', {
+                  status: 'success',
+                  time: new Date().toISOString(),
+                  message: statusResult.message || 'Backup completed successfully',
+                });
+
+                // 移除运行状态标记
+                setRunningTasks((prev) => {
+                  const newSet = new Set(prev);
+                  newSet.delete(jobId);
+                  return newSet;
+                });
+
+                // 清理轮询定时器
+                clearPollingTimer();
+
+                message.success(
+                  intl.formatMessage({ id: 'pages.backup.messages.taskCompleted' }) ||
+                    'Backup completed successfully',
+                );
+
+                // 刷新任务列表获取最新状态
+                setTimeout(() => fetchJobs(), 1000);
+              } else if (statusResult.status === 'failed') {
+                // 任务失败
+                updateJobStatus('failed', {
+                  status: 'failed',
+                  time: new Date().toISOString(),
+                  message: statusResult.message || 'Backup failed',
+                });
+
+                // 移除运行状态标记
+                setRunningTasks((prev) => {
+                  const newSet = new Set(prev);
+                  newSet.delete(jobId);
+                  return newSet;
+                });
+
+                // 清理轮询定时器
+                clearPollingTimer();
+
+                message.error(
+                  statusResult.message ||
+                    intl.formatMessage({ id: 'pages.backup.messages.taskFailed' }),
+                );
+
+                // 刷新任务列表获取最新状态
+                setTimeout(() => fetchJobs(), 1000);
+              } else if (statusResult.status === 'running') {
+                // 任务仍在运行中，检查是否超时
+                if (Date.now() - startTime < maxPollingTime) {
+                  // 继续轮询
+                  const timer = setTimeout(poll, pollingInterval);
+                  setPollingTasks((prev) => new Map(prev).set(taskId, timer));
+                } else {
+                  // 轮询超时
+                  console.warn('Backup task status polling timeout');
+                  updateJobStatus('failed', {
+                    status: 'failed',
+                    time: new Date().toISOString(),
+                    message: 'Backup task timeout',
+                  });
+
+                  // 移除运行状态标记
+                  setRunningTasks((prev) => {
+                    const newSet = new Set(prev);
+                    newSet.delete(jobId);
+                    return newSet;
+                  });
+
+                  // 清理轮询定时器
+                  clearPollingTimer();
+
+                  message.error(
+                    intl.formatMessage({ id: 'pages.backup.messages.taskTimeout' }) ||
+                      'Backup task timeout',
+                  );
+                }
+              } else {
+                // 其他状态，继续轮询
+                if (Date.now() - startTime < maxPollingTime) {
+                  const timer = setTimeout(poll, pollingInterval);
+                  setPollingTasks((prev) => new Map(prev).set(taskId, timer));
+                } else {
+                  // 轮询超时
+                  console.warn('Backup task status polling timeout');
+                  updateJobStatus('failed', {
+                    status: 'failed',
+                    time: new Date().toISOString(),
+                    message: 'Backup task timeout',
+                  });
+
+                  // 移除运行状态标记
+                  setRunningTasks((prev) => {
+                    const newSet = new Set(prev);
+                    newSet.delete(jobId);
+                    return newSet;
+                  });
+
+                  // 清理轮询定时器
+                  clearPollingTimer();
+
+                  message.error(
+                    intl.formatMessage({ id: 'pages.backup.messages.taskTimeout' }) ||
+                      'Backup task timeout',
+                  );
+                }
+              }
+            } catch (pollError) {
+              console.error('轮询任务状态失败:', pollError);
+
+              // 如果轮询失败，等待一段时间后重试
+              if (Date.now() - startTime < maxPollingTime) {
+                const timer = setTimeout(poll, pollingInterval * 2); // 增加轮询间隔
+                setPollingTasks((prev) => new Map(prev).set(taskId, timer));
+              } else {
+                // 轮询超时，标记任务为失败
+                updateJobStatus('failed', {
+                  status: 'failed',
+                  time: new Date().toISOString(),
+                  message: 'Failed to get task status',
+                });
+
+                // 移除运行状态标记
+                setRunningTasks((prev) => {
+                  const newSet = new Set(prev);
+                  newSet.delete(jobId);
+                  return newSet;
+                });
+
+                // 清理轮询定时器
+                clearPollingTimer();
+
+                message.error(
+                  intl.formatMessage({ id: 'pages.backup.messages.taskStatusFailed' }) ||
+                    'Failed to get task status',
+                );
+              }
+            }
+          };
+
+          // 开始轮询
+          const initialTimer = setTimeout(poll, pollingInterval);
+          setPollingTasks((prev) => new Map(prev).set(taskId, initialTimer));
+        };
+
+        // 开始轮询任务状态
+        pollTaskStatus(result.taskId);
       } else {
-        console.error('运行任务失败:', result.message);
+        console.error('提交备份任务失败:', result.message);
 
         // API失败时，恢复到之前的状态
         updateJobStatus(originalJob.lastExecution?.status || 'not_run', originalJob.lastExecution);
@@ -1420,7 +1674,18 @@ const JobList: React.FC = () => {
       dataIndex: 'lastExecution',
       key: 'status',
       width: 130,
-      render: (lastExecution: any) => {
+      render: (lastExecution: any, record: BackupJob) => {
+        // 检查是否是正在运行的任务（通过前端状态）
+        const isRunningLocally = runningTasks.has(record.id);
+
+        if (isRunningLocally) {
+          return (
+            <Tag icon={<SyncOutlined spin />} color="processing">
+              {intl.formatMessage({ id: 'pages.backup.status.running' })}
+            </Tag>
+          );
+        }
+
         if (!lastExecution) {
           return (
             <Tag icon={<ClockCircleOutlined />} color="default">
@@ -1562,7 +1827,13 @@ const JobList: React.FC = () => {
                 icon={<PauseCircleOutlined />}
                 onClick={(e) => {
                   e.stopPropagation();
-                  toggleJobStatus(record.id, record.status);
+                  Modal.confirm({
+                    title: intl.formatMessage({ id: 'pages.backup.confirm.pauseTitle' }),
+                    content: intl.formatMessage({ id: 'pages.backup.confirm.pauseContent' }),
+                    okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
+                    cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
+                    onOk: () => toggleJobStatus(record.id, record.status),
+                  });
                 }}
                 className="action-button"
               />
@@ -1574,33 +1845,56 @@ const JobList: React.FC = () => {
                 icon={<PlayCircleOutlined />}
                 onClick={(e) => {
                   e.stopPropagation();
-                  toggleJobStatus(record.id, record.status);
+                  Modal.confirm({
+                    title: intl.formatMessage({ id: 'pages.backup.confirm.enableTitle' }),
+                    content: intl.formatMessage({ id: 'pages.backup.confirm.enableContent' }),
+                    okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
+                    cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
+                    onOk: () => toggleJobStatus(record.id, record.status),
+                  });
                 }}
                 className="action-button"
               />
             </Tooltip>
           )}
-          <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.runNow' })}>
-            <Button
-              type="text"
-              icon={runningTasks.has(record.id) ? <SyncOutlined spin /> : <CloudUploadOutlined />}
-              disabled={
-                runningTasks.has(record.id) ||
-                (record.lastExecution && record.lastExecution.status === 'running') ||
-                record.status === 'paused'
-              }
-              onClick={(e) => {
-                e.stopPropagation();
-                // 立即设置loading状态
-                flushSync(() => {
-                  setRunningTasks((prev) => new Set([...prev, record.id]));
-                });
-                // 然后调用API
-                runJobNow(record.id);
-              }}
-              className="action-button"
-            />
-          </Tooltip>
+          {runningTasks.has(record.id) ||
+          (record.lastExecution && record.lastExecution.status === 'running') ? (
+            <Tooltip title={intl.formatMessage({ id: 'pages.backup.status.running' })}>
+              <Button
+                type="text"
+                icon={<SyncOutlined spin />}
+                disabled
+                className="action-button"
+                style={{ color: '#1890ff' }}
+              />
+            </Tooltip>
+          ) : (
+            <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.runNow' })}>
+              <Button
+                type="text"
+                icon={<CloudUploadOutlined />}
+                disabled={record.status === 'paused'}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  Modal.confirm({
+                    title: intl.formatMessage({ id: 'pages.backup.confirm.runNowTitle' }),
+                    content: intl.formatMessage({ id: 'pages.backup.confirm.runNowContent' }),
+                    okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
+                    cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
+                    onOk: () => {
+                      // 立即设置loading状态
+                      flushSync(() => {
+                        setRunningTasks((prev) => new Set([...prev, record.id]));
+                      });
+                      // 然后调用API
+                      runJobNow(record.id);
+                    },
+                  });
+                }}
+                className="action-button"
+              />
+            </Tooltip>
+          )}
           <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.openGcs' })}>
             <Button
               type="text"
@@ -1714,11 +2008,23 @@ const JobList: React.FC = () => {
           if (item.database && item.database.fields) {
             Object.keys(item.database.fields).forEach((table) => {
               if (typeof item.database.fields[table] === 'string') {
-                // 如果是字符串，转换为数组
-                fields[table] = [item.database.fields[table]];
+                const fieldValue = item.database.fields[table];
+                // 如果是"all"标识符，直接使用
+                if (fieldValue === 'all') {
+                  fields[table] = ['all'];
+                } else {
+                  // 如果是字符串，转换为数组
+                  fields[table] = [fieldValue];
+                }
               } else if (Array.isArray(item.database.fields[table])) {
-                // 如果已经是数组，直接使用
-                fields[table] = item.database.fields[table];
+                const fieldArray = item.database.fields[table];
+                // 如果数组包含"all"标识符，直接使用
+                if (fieldArray.includes('all')) {
+                  fields[table] = ['all'];
+                } else {
+                  // 如果已经是数组，直接使用
+                  fields[table] = fieldArray;
+                }
               }
             });
           }
@@ -1762,6 +2068,27 @@ const JobList: React.FC = () => {
 
         // 清理运行状态标记，因为我们获取到了最新的实际状态
         setRunningTasks(new Set());
+
+        // 清理已完成任务的轮询定时器
+        const completedTasks = Array.from(pollingTasks.keys()).filter((taskId) => {
+          const jobId = taskId.split('_')[1]; // 假设taskId格式为 backup_jobId_timestamp
+          const job = mappedData.find((j: BackupJob) => j.id === jobId);
+          return job && job.lastExecution && job.lastExecution.status !== 'running';
+        });
+
+        if (completedTasks.length > 0) {
+          setPollingTasks((prev) => {
+            const newMap = new Map(prev);
+            completedTasks.forEach((taskId) => {
+              const timer = newMap.get(taskId);
+              if (timer) {
+                clearTimeout(timer);
+                newMap.delete(taskId);
+              }
+            });
+            return newMap;
+          });
+        }
 
         // 如果有搜索条件，应用搜索过滤
         if (searchText) {
@@ -2899,7 +3226,15 @@ const JobList: React.FC = () => {
                           key: tableName,
                           tableName,
                           fieldCount: tableFields[tableName]?.length || 0,
-                          selectedFieldCount: jobFormData.selectedFields[tableName]?.length || 0,
+                          selectedFieldCount: (() => {
+                            const selectedFields = jobFormData.selectedFields[tableName];
+                            if (!selectedFields || selectedFields.length === 0) return 0;
+                            // 如果选择了"all"标识符，返回所有字段的数量
+                            if (selectedFields.includes('all')) {
+                              return tableFields[tableName]?.length || 0;
+                            }
+                            return selectedFields.length;
+                          })(),
                           queryCount: queryFields.filter((q) => q.table === tableName).length,
                         }))}
                         columns={[
@@ -3270,8 +3605,21 @@ const JobList: React.FC = () => {
                               size="small"
                               onClick={() => {
                                 if (currentTable && tableFields[currentTable]) {
-                                  const allKeys = tableFields[currentTable].map((field) => field);
-                                  handleFieldSelectionChange(allKeys);
+                                  // 直接设置为"all"标识符
+                                  setJobFormData({
+                                    ...jobFormData,
+                                    selectedFields: {
+                                      ...jobFormData.selectedFields,
+                                      [currentTable]: ['all'],
+                                    },
+                                  });
+                                  // 更新UI显示为选中所有字段
+                                  setFieldDataSource((prevFields) =>
+                                    prevFields.map((field) => ({
+                                      ...field,
+                                      selected: true,
+                                    })),
+                                  );
                                 }
                               }}
                             >
@@ -3293,7 +3641,15 @@ const JobList: React.FC = () => {
                           <Table
                             rowSelection={{
                               type: 'checkbox',
-                              selectedRowKeys: jobFormData.selectedFields[currentTable] || [],
+                              selectedRowKeys: (() => {
+                                const selectedFields =
+                                  jobFormData.selectedFields[currentTable] || [];
+                                // 如果选择了所有字段，返回所有字段的key
+                                if (selectedFields.includes('all')) {
+                                  return tableFields[currentTable] || [];
+                                }
+                                return selectedFields;
+                              })(),
                               onChange: handleFieldSelectionChange,
                             }}
                             columns={[

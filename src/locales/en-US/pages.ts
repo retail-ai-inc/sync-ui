@@ -395,6 +395,8 @@ export default {
   'pages.backup.messages.taskRunning': 'Backup task started running',
   'pages.backup.messages.taskCompleted': 'Backup task completed',
   'pages.backup.messages.taskFailed': 'Failed to run task',
+  'pages.backup.messages.taskTimeout': 'Backup task timeout',
+  'pages.backup.messages.taskStatusFailed': 'Failed to get task status',
   'pages.backup.messages.taskCreated': 'Backup task created',
   'pages.backup.messages.taskUpdated': 'Backup task updated',
   'pages.backup.messages.noGcsPath': 'GCS path not found for this backup task',
@@ -573,6 +575,15 @@ export default {
   'pages.backup.confirm.deleteTitle': 'Confirm Deletion',
   'pages.backup.confirm.deleteContent':
     'Are you sure you want to delete this backup task? This action cannot be undone.',
+  'pages.backup.confirm.enableTitle': 'Enable Backup Task',
+  'pages.backup.confirm.enableContent':
+    'Are you sure you want to enable this backup task? It will start running according to its schedule.',
+  'pages.backup.confirm.pauseTitle': 'Pause Backup Task',
+  'pages.backup.confirm.pauseContent':
+    'Are you sure you want to pause this backup task? It will stop running until you enable it again.',
+  'pages.backup.confirm.runNowTitle': 'Run Backup Now',
+  'pages.backup.confirm.runNowContent':
+    'Are you sure you want to run this backup task immediately? This will start the backup process right now.',
   'pages.backup.confirm.ok': 'OK',
   'pages.backup.confirm.cancel': 'Cancel',
 

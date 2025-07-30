@@ -85,6 +85,7 @@ interface BackupJob {
   nextExecution: string;
   status: JobStatus;
   fileType: 'json' | 'bson' | 'csv';
+  compressionType: 'zip' | 'gzip'; // 新增：压缩格式
   backupType: 'full' | 'incremental'; // 新增：备份类型
   query?: string; // 新增：增量备份的查询条件，JSON字符串格式
   sourceType?: 'mongodb' | 'mysql' | 'postgresql'; // 新增：数据源类型
@@ -109,6 +110,7 @@ interface JobFormData {
   retention?: number; // 新增：文件保留天数
   cronExpression: string;
   fileType: 'json' | 'bson' | 'csv';
+  compressionType: 'zip' | 'gzip'; // 新增：压缩格式
   backupType: 'full' | 'incremental'; // 新增：备份类型
   query: string; // 新增：查询条件，JSON格式字符串
   sourceType?: 'mongodb' | 'mysql' | 'postgresql'; // 新增：数据源类型
@@ -197,6 +199,7 @@ const JobList: React.FC = () => {
     fileNamePattern: '',
     cronExpression: '0 2 * * *',
     fileType: 'json',
+    compressionType: 'zip',
     backupType: 'full',
     query: '{}',
   });
@@ -369,6 +372,7 @@ const JobList: React.FC = () => {
           fileNamePattern: job.destination.fileNamePattern,
           cronExpression: job.schedule,
           fileType: job.fileType,
+          compressionType: job.compressionType || 'zip',
           backupType: job.backupType,
           query: job.query || '{}',
         };
@@ -409,6 +413,7 @@ const JobList: React.FC = () => {
         fileNamePattern: job.destination.fileNamePattern,
         cronExpression: job.schedule,
         fileType: job.fileType || 'json', // 确保fileType有值
+        compressionType: job.compressionType || 'zip', // 默认为zip
         backupType: job.backupType || 'full', // 默认为全量备份
         query: job.query || '{}', // 确保query不是undefined
       };
@@ -492,6 +497,7 @@ const JobList: React.FC = () => {
             nextExecution: item.nextBackupTime || '',
             status: (item.status as JobStatus) || 'disabled',
             fileType: (item.format as 'json' | 'bson' | 'csv') || 'json',
+            compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // 处理压缩类型
             backupType: (item.backupType as 'full' | 'incremental') || 'full', // 处理备份类型
             query: item.query || '{}', // 处理查询条件
             sourceType: item.sourceType as 'mongodb' | 'mysql' | 'postgresql', // 直接使用API返回的源类型
@@ -833,6 +839,7 @@ const JobList: React.FC = () => {
       retention: 30,
       cronExpression: '0 2 * * *',
       fileType: 'json',
+      compressionType: 'zip',
       backupType: 'full',
       query: '{}',
       sourceType: 'mongodb',
@@ -984,6 +991,7 @@ const JobList: React.FC = () => {
       retention: job.destination.retention,
       cronExpression: job.schedule,
       fileType: job.fileType || 'json', // 确保fileType有值
+      compressionType: job.compressionType || 'zip', // 默认为zip
       backupType: job.backupType || 'full', // 默认为全量备份
       query: typeof job.query === 'object' ? JSON.stringify(job.query) : job.query || '{}', // 确保query不是undefined，并且是字符串
       sourceType: job.sourceType || 'mongodb', // 使用API返回的sourceType字段
@@ -1140,6 +1148,7 @@ const JobList: React.FC = () => {
         },
         schedule: isNestedStructure ? values.basic.cronExpression : values.cronExpression,
         format: isNestedStructure ? values.basic.fileType : values.fileType,
+        compressionType: isNestedStructure ? values.basic.compressionType : values.compressionType,
         // 自动根据是否有查询条件来决定backupType
         backupType: jobFormData.query && jobFormData.query !== '{}' ? 'incremental' : 'full',
         query:
@@ -2056,6 +2065,7 @@ const JobList: React.FC = () => {
             nextExecution: item.nextBackupTime || '',
             status: (item.status as JobStatus) || 'disabled',
             fileType: (item.format as 'json' | 'bson' | 'csv') || 'json',
+            compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // 处理压缩类型
             backupType: (item.backupType as 'full' | 'incremental') || 'full', // 处理备份类型
             query: item.query || '{}', // 处理查询条件
             sourceType: item.sourceType as 'mongodb' | 'mysql' | 'postgresql', // 直接使用API返回的源类型
@@ -2554,6 +2564,7 @@ const JobList: React.FC = () => {
 
     // 重置输入
     setCurrentQueryField('');
+    setCurrentQueryOperator('eq'); // 重置操作符为默认值
     setCurrentQueryValue('');
 
     // 更新查询JSON字符串
@@ -2820,6 +2831,7 @@ const JobList: React.FC = () => {
                   database: jobFormData.database,
                   cronExpression: jobFormData.cronExpression,
                   fileType: jobFormData.fileType,
+                  compressionType: jobFormData.compressionType || 'zip',
                 }
               : {
                   host: '',
@@ -2829,6 +2841,7 @@ const JobList: React.FC = () => {
                   database: '',
                   cronExpression: '0 2 * * *',
                   fileType: 'json',
+                  compressionType: 'zip',
                 }
           }
         >
@@ -2929,6 +2942,22 @@ const JobList: React.FC = () => {
               <Option value="bson">BSON</Option>
               <Option value="csv">CSV</Option>
               <Option value="csv">SQL</Option>
+            </Select>
+          </Form.Item>
+
+          <Form.Item
+            name="compressionType"
+            label="Compression Type"
+            rules={[
+              {
+                required: true,
+                message: 'Please select compression type',
+              },
+            ]}
+          >
+            <Select placeholder="Select compression type" defaultValue="zip">
+              <Option value="zip">ZIP</Option>
+              <Option value="gzip">GZIP</Option>
             </Select>
           </Form.Item>
 
@@ -3412,7 +3441,7 @@ const JobList: React.FC = () => {
                                         if (dateConfig.type === 'daily') {
                                           if (
                                             dateConfig.startOffset === -1 &&
-                                            dateConfig.endOffset === -1
+                                            dateConfig.endOffset === 0
                                           ) {
                                             return 'yesterday';
                                           }
@@ -3429,7 +3458,7 @@ const JobList: React.FC = () => {
                                           dateConfig = {
                                             type: 'daily',
                                             startOffset: -1,
-                                            endOffset: -1,
+                                            endOffset: 0,
                                           };
                                           break;
                                         case 'last7days':
@@ -3505,33 +3534,66 @@ const JobList: React.FC = () => {
                                 renderItem={(item: QueryField, index) => (
                                   <List.Item
                                     key={index}
-                                    actions={[
-                                      <Button
-                                        key="delete"
-                                        type="text"
-                                        danger
-                                        icon={<DeleteOutlined />}
-                                        onClick={() => {
-                                          const globalIndex = queryFields.findIndex(
-                                            (q) =>
-                                              q.table === item.table &&
-                                              q.field === item.field &&
-                                              q.operator === item.operator &&
-                                              q.value === item.value,
-                                          );
-                                          handleRemoveQueryField(globalIndex);
-                                        }}
-                                      />,
-                                    ]}
+                                    style={{
+                                      display: 'flex',
+                                      alignItems: 'center',
+                                      justifyContent: 'space-between',
+                                      padding: '12px 16px',
+                                    }}
                                   >
                                     <div
-                                      style={{ display: 'flex', alignItems: 'center', gap: '8px' }}
+                                      style={{
+                                        display: 'flex',
+                                        alignItems: 'center',
+                                        gap: '8px',
+                                        flex: 1,
+                                        minWidth: 0, // 允许内容被压缩
+                                        marginRight: '12px',
+                                      }}
                                     >
-                                      <Tag color="purple">{item.table}</Tag>
-                                      <Tag>{item.field}</Tag>
-                                      <Tag color="blue">{item.operator}</Tag>
-                                      <Tag color="green">{item.value}</Tag>
+                                      <Tag color="purple" style={{ flexShrink: 0 }}>
+                                        {item.table}
+                                      </Tag>
+                                      <Tag style={{ flexShrink: 0 }}>{item.field}</Tag>
+                                      <Tag color="blue" style={{ flexShrink: 0 }}>
+                                        {item.operator}
+                                      </Tag>
+                                      <Tooltip
+                                        title={item.value.length > 20 ? item.value : null}
+                                        placement="topLeft"
+                                      >
+                                        <Tag
+                                          color="green"
+                                          style={{
+                                            maxWidth: '150px',
+                                            overflow: 'hidden',
+                                            textOverflow: 'ellipsis',
+                                            whiteSpace: 'nowrap',
+                                          }}
+                                        >
+                                          {item.value}
+                                        </Tag>
+                                      </Tooltip>
                                     </div>
+                                    <Button
+                                      type="text"
+                                      danger
+                                      icon={<DeleteOutlined />}
+                                      onClick={() => {
+                                        const globalIndex = queryFields.findIndex(
+                                          (q) =>
+                                            q.table === item.table &&
+                                            q.field === item.field &&
+                                            q.operator === item.operator &&
+                                            q.value === item.value,
+                                        );
+                                        handleRemoveQueryField(globalIndex);
+                                      }}
+                                      style={{
+                                        flexShrink: 0,
+                                        marginLeft: 'auto',
+                                      }}
+                                    />
                                   </List.Item>
                                 )}
                               />

@@ -22,6 +22,7 @@ import {
   Checkbox,
   Typography,
   Tabs,
+  Radio,
 } from 'antd';
 import { StepsForm } from '@ant-design/pro-components';
 import {
@@ -49,17 +50,18 @@ import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
 import type { FormInstance } from 'antd';
 import type { Key } from 'antd/es/table/interface';
+import { testConnection } from '@/services/ant-design-pro/sync';
 import './index.less';
 
 const { Option } = Select;
 
-// 备份任务状态
+// Backup job status
 type JobStatus = 'enabled' | 'paused' | 'error' | 'disabled';
 
-// 执行状态
+// Execution status
 type ExecutionStatus = 'success' | 'failed' | 'running' | 'not_run';
 
-// 备份任务接口
+// Backup job interface
 interface BackupJob {
   id: string;
   name: string;
@@ -73,10 +75,10 @@ interface BackupJob {
   };
   destination: {
     gcsPath: string;
-    fileNamePattern: string; // 改为文件名正则表达式
-    retention?: number; // 文件保留天数
+    fileNamePattern: string; // Changed to filename regular expression
+    retention?: number; // File retention days
   };
-  schedule: string; // Cron 表达式
+  schedule: string; // Cron expression
   lastExecution: {
     status: ExecutionStatus;
     time: string;
@@ -85,15 +87,22 @@ interface BackupJob {
   nextExecution: string;
   status: JobStatus;
   fileType: 'json' | 'bson' | 'csv';
-  compressionType: 'zip' | 'gzip'; // 新增：压缩格式
-  backupType: 'full' | 'incremental'; // 新增：备份类型
-  query?: string; // 新增：增量备份的查询条件，JSON字符串格式
-  sourceType?: 'mongodb' | 'mysql' | 'postgresql'; // 新增：数据源类型
+  compressionType: 'zip' | 'gzip'; // New: compression format
+  backupType: 'full' | 'incremental'; // New: backup type
+  query?: string; // New: query conditions for incremental backup, JSON string format
+  sourceType?: 'mongodb' | 'mysql' | 'postgresql'; // New: data source type
+  // New: regular expression pattern support
+  tableSelectionMode?: 'fixed' | 'regex'; // Table selection mode
+  regexPattern?: string; // Regular expression pattern
+  sharedConfig?: {
+    fields: string[]; // Shared field configuration
+    query: string; // Shared query conditions
+  };
   createdAt: string;
   updatedAt: string;
 }
 
-// 创建任务表单数据结构
+// Create task form data structure
 interface JobFormData {
   name: string;
   host: string;
@@ -106,24 +115,32 @@ interface JobFormData {
     [table: string]: string[];
   };
   gcsPath: string;
-  fileNamePattern: string; // 改为文件名正则表达式
-  retention?: number; // 新增：文件保留天数
+  fileNamePattern: string; // Changed to filename regular expression
+  retention?: number; // New: file retention days
   cronExpression: string;
   fileType: 'json' | 'bson' | 'csv';
-  compressionType: 'zip' | 'gzip'; // 新增：压缩格式
-  backupType: 'full' | 'incremental'; // 新增：备份类型
-  query: string; // 新增：查询条件，JSON格式字符串
-  sourceType?: 'mongodb' | 'mysql' | 'postgresql'; // 新增：数据源类型
+  compressionType: 'zip' | 'gzip'; // New: compression format
+  backupType: 'full' | 'incremental'; // New: backup type
+  query: string; // New: query conditions, JSON format string
+  sourceType?: 'mongodb' | 'mysql' | 'postgresql'; // New: data source type
+
+  // New: regular expression pattern support
+  tableSelectionMode: 'fixed' | 'regex'; // Table selection mode
+  regexPattern?: string; // Regular expression pattern
+  sharedConfig?: {
+    fields: string[]; // Shared field configuration
+    query: string; // Shared query conditions
+  };
 }
 
-// 表/集合项接口
+// Table/collection item interface
 interface TableItem {
   key: string;
   title: string;
   chosen: boolean;
 }
 
-// 字段项接口
+// Field item interface
 interface FieldItem {
   key: string;
   name: string;
@@ -131,7 +148,7 @@ interface FieldItem {
   selected: boolean;
 }
 
-// 添加getTableSchema服务函数
+// Add getTableSchema service function
 const getTableSchema = async (params: {
   sourceType: string;
   connection: {
@@ -155,22 +172,22 @@ const getTableSchema = async (params: {
     const data = await response.json();
     return data;
   } catch (error) {
-    console.error('获取表结构出错:', error);
-    return { success: false, message: '获取表结构出错' };
+    console.error('Error getting table schema:', error);
+    return { success: false, message: 'Error getting table schema' };
   }
 };
 
-// 1. 删除原有的DateRangeConfig接口，直接将类型定义在QueryField中
+// 1. Remove original DateRangeConfig interface, define types directly in QueryField
 interface QueryField {
-  field: string; // 字段名
-  operator: string; // 操作符
-  value: string; // 值
-  table: string; // 表名
-  isDateRange?: boolean; // 是否是日期范围查询
+  field: string; // Field name
+  operator: string; // Operator
+  value: string; // Value
+  table: string; // Table name
+  isDateRange?: boolean; // Whether it's a date range query
   dateRange?: {
-    type: 'daily' | 'weekly' | 'monthly' | 'custom'; // 日、周、月或自定义
-    startOffset: number; // 相对于当前时间的偏移量，负数表示过去
-    endOffset: number; // 相对于当前时间的偏移量
+    type: 'daily' | 'weekly' | 'monthly' | 'custom'; // Daily, weekly, monthly or custom
+    startOffset: number; // Offset relative to current time, negative values indicate past
+    endOffset: number; // Offset relative to current time
   };
 }
 
@@ -202,12 +219,27 @@ const JobList: React.FC = () => {
     compressionType: 'zip',
     backupType: 'full',
     query: '{}',
+    sourceType: 'mongodb',
+    tableSelectionMode: 'fixed',
+    regexPattern: '',
+    sharedConfig: {
+      fields: ['all'],
+      query: '{}',
+    },
   });
   const [targetTableKeys, setTargetTableKeys] = useState<string[]>([]);
   const [tableItems, setTableItems] = useState<TableItem[]>([]);
   const [fieldDataSource, setFieldDataSource] = useState<FieldItem[]>([]);
   const [currentTable, setCurrentTable] = useState<string | null>(null);
   const [searchText, setSearchText] = useState('');
+
+  // New: regular expression pattern related states
+  const [regexPattern, setRegexPattern] = useState<string>('');
+  const [matchedTables, setMatchedTables] = useState<string[]>([]);
+  const [patternValidation, setPatternValidation] = useState<{ valid: boolean; error?: string }>({
+    valid: true,
+  });
+  const [allTables, setAllTables] = useState<string[]>([]);
   const [visibleColumns, setVisibleColumns] = useState<string[]>([
     'name',
     'status',
@@ -220,36 +252,36 @@ const JobList: React.FC = () => {
     'action',
   ]);
 
-  // 跟踪正在运行的任务
+  // Track running tasks
   const [runningTasks, setRunningTasks] = useState<Set<string>>(new Set());
 
-  // 跟踪正在轮询的任务，用于清理定时器
-  // 修改说明：备份执行API已从同步改为异步，现在的流程是：
-  // 1. 调用 /api/backup/execute/{jobId} 获取 taskId
-  // 2. 使用 taskId 轮询 /api/backup/status/{taskId} 获取状态
-  // 3. 根据状态 (running/completed/failed) 更新UI
+  // Track polling tasks for timer cleanup
+  // Modification note: Backup execution API changed from sync to async, current flow is:
+  // 1. Call /api/backup/execute/{jobId} to get taskId
+  // 2. Use taskId to poll /api/backup/status/{taskId} for status
+  // 3. Update UI based on status (running/completed/failed)
   const [pollingTasks, setPollingTasks] = useState<Map<string, NodeJS.Timeout>>(new Map());
 
-  // 添加搜索输入框引用
+  // Add search input reference
   const searchInputRef = useRef<any>(null);
 
-  // 3. 修改queryFields状态定义，使用新的类型
+  // 3. Modify queryFields state definition, use new type
   const [queryFields, setQueryFields] = useState<QueryField[]>([]);
   const [currentQueryField, setCurrentQueryField] = useState<string>('');
   const [currentQueryOperator, setCurrentQueryOperator] = useState<string>('eq');
   const [currentQueryValue, setCurrentQueryValue] = useState<string>('');
   const [currentQueryTable, setCurrentQueryTable] = useState<string>('');
 
-  // 添加调试代码以检查formRef
+  // Add debug code to check formRef
   useEffect(() => {
     console.log('FormRef initialized:', formRef);
-    // 每次formRef变化时打印
+    // Print every time formRef changes
     if (formRef.current) {
       console.log('FormRef.current is available:', formRef.current);
     }
   }, [formRef.current]);
 
-  // 当jobFormData变化且编辑模式下，更新表单值
+  // When jobFormData changes and in edit mode, update form values
   useEffect(() => {
     if (editingJobId && formRef.current && jobModalVisible) {
       console.log('Updating form values from jobFormData:', jobFormData.name);
@@ -275,12 +307,12 @@ const JobList: React.FC = () => {
     }
   }, [editingJobId, jobFormData, jobModalVisible]);
 
-  // 监听表单ref变化，确保它被正确初始化
+  // Listen to form ref changes, ensure it's properly initialized
   useEffect(() => {
     if (formRef.current) {
       console.log('Form instance initialized:', formRef.current);
 
-      // 在编辑模式下设置表单初始值
+      // Set form initial values in edit mode
       if (editingJobId && jobFormData) {
         console.log('Setting form values on formRef ready:', jobFormData);
         formRef.current.setFieldsValue({
@@ -303,62 +335,62 @@ const JobList: React.FC = () => {
     }
   }, [formRef.current, editingJobId, jobFormData, jobModalVisible]);
 
-  // 监控currentStep变化，用于调试
+  // Monitor currentStep changes for debugging
   useEffect(() => {
     console.log('Current step changed to:', currentStep);
     console.log('Editing job id:', editingJobId);
 
-    // 如果是编辑模式且步骤改变了，确保数据正确加载
+    // If in edit mode and step changed, ensure data loads correctly
     if (editingJobId && jobFormData) {
       console.log('Form data in current step:', jobFormData);
     }
   }, [currentStep, editingJobId]);
 
-  // 监控模态框显示状态，确保数据正确加载
+  // Monitor modal display state, ensure data loads correctly
   useEffect(() => {
-    // 当模态框打开，并且是编辑状态时
+    // When modal is open and in edit state
     if (jobModalVisible && editingJobId) {
       console.log('Modal opened for editing, ensuring data is loaded...');
 
-      // 获取当前正在编辑的任务数据
+      // Get current task data being edited
       const job = jobs.find((j) => j.id === editingJobId);
       if (!job) return;
 
-      // 再次尝试设置表单值，增强数据加载可靠性
+      // Try again to set form values, enhance data loading reliability
       setTimeout(() => {
         console.log('Re-setting form values for editing job:', job.name);
 
-        // 获取API返回的字段选择信息
+        // Get field selection info returned by API
         const selectedFields: { [table: string]: string[] } = {};
 
-        // 将API返回的字段转换为前端需要的格式
+        // Convert API returned fields to frontend required format
         if (job.database.fields) {
           Object.keys(job.database.fields).forEach((table) => {
             if (typeof job.database.fields[table] === 'string') {
               const fieldValue = job.database.fields[table] as string;
-              // 如果是"all"标识符，直接使用
+              // If it's "all" identifier, use directly
               if (fieldValue === 'all') {
                 selectedFields[table] = ['all'];
               } else {
-                // 如果是字符串，拆分为数组
+                // If it's a string, split into array
                 selectedFields[table] = [fieldValue];
               }
             } else if (Array.isArray(job.database.fields[table])) {
               const fieldArray = job.database.fields[table] as unknown as string[];
-              // 如果数组包含"all"标识符，直接使用
+              // If array contains "all" identifier, use directly
               if (fieldArray.includes('all')) {
                 selectedFields[table] = ['all'];
               } else {
-                // 如果已经是数组，直接使用
+                // If already an array, use directly
                 selectedFields[table] = fieldArray;
               }
             }
           });
         }
 
-        console.log('处理后的字段选择信息:', selectedFields);
+        console.log('Processed field selection info:', selectedFields);
 
-        // 填充表单数据 - 使用从jobs中获取的最新数据，而不是依赖之前的状态
+        // Fill form data - use latest data from jobs, not rely on previous state
         const formData: JobFormData = {
           name: job.name,
           host: job.database.url.split(':')[0],
@@ -375,29 +407,36 @@ const JobList: React.FC = () => {
           compressionType: job.compressionType || 'zip',
           backupType: job.backupType,
           query: job.query || '{}',
+          sourceType: job.sourceType || 'mongodb',
+          tableSelectionMode: job.tableSelectionMode || 'fixed',
+          regexPattern: job.regexPattern || '',
+          sharedConfig: job.sharedConfig || {
+            fields: ['all'],
+            query: '{}',
+          },
         };
 
-        console.log('根据最新任务数据设置的jobFormData:', formData);
+        console.log('JobFormData set based on latest task data:', formData);
 
-        // 确保状态更新
+        // Ensure state update
         setJobFormData(formData);
         setSelectedTables(job.database.tables);
       }, 500);
     }
   }, [jobModalVisible, editingJobId, jobs]);
 
-  // 当editingJobId变化时，从jobs中获取最新的任务数据
+  // When editingJobId changes, get latest task data from jobs
   useEffect(() => {
     if (editingJobId && jobs.length > 0) {
-      console.log('editingJobId变化，正在获取最新任务数据');
+      console.log('EditingJobId changed, getting latest task data');
 
       const job = jobs.find((j) => j.id === editingJobId);
       if (!job) {
-        console.error('未找到ID为', editingJobId, '的任务数据');
+        console.error('Task data not found for ID', editingJobId);
         return;
       }
 
-      console.log('根据editingJobId找到的任务数据:', job);
+      console.log('Task data found by editingJobId:', job);
 
       // 填充表单数据
       const formData: JobFormData = {
@@ -405,17 +444,24 @@ const JobList: React.FC = () => {
         host: job.database.url.split(':')[0],
         port: job.database.url.split(':')[1],
         username: job.database.username,
-        password: job.database.password || '', // 确保password有值
+        password: job.database.password || '', // Ensure password has value
         database: job.database.database,
         tables: job.database.tables,
-        selectedFields: {}, // 需要从API获取
+        selectedFields: {}, // Need to get from API
         gcsPath: job.destination.gcsPath,
         fileNamePattern: job.destination.fileNamePattern,
         cronExpression: job.schedule,
-        fileType: job.fileType || 'json', // 确保fileType有值
-        compressionType: job.compressionType || 'zip', // 默认为zip
-        backupType: job.backupType || 'full', // 默认为全量备份
-        query: job.query || '{}', // 确保query不是undefined
+        fileType: job.fileType || 'json', // Ensure fileType has value
+        compressionType: job.compressionType || 'zip', // Default to zip
+        backupType: job.backupType || 'full', // Default to full backup
+        query: job.query || '{}', // Ensure query is not undefined
+        sourceType: job.sourceType || 'mongodb',
+        tableSelectionMode: job.tableSelectionMode || 'fixed',
+        regexPattern: job.regexPattern || '',
+        sharedConfig: job.sharedConfig || {
+          fields: ['all'],
+          query: '{}',
+        },
       };
 
       console.log('根据最新任务数据设置的jobFormData:', formData);
@@ -426,7 +472,7 @@ const JobList: React.FC = () => {
     }
   }, [editingJobId, jobs]);
 
-  // 获取任务列表
+  // Get task list
   const fetchJobs = async () => {
     setLoading(true);
     try {
@@ -450,20 +496,20 @@ const JobList: React.FC = () => {
             Object.keys(item.database.fields).forEach((table) => {
               if (typeof item.database.fields[table] === 'string') {
                 const fieldValue = item.database.fields[table];
-                // 如果是"all"标识符，直接使用
+                // If it's "all" identifier, use directly
                 if (fieldValue === 'all') {
                   fields[table] = ['all'];
                 } else {
-                  // 如果是字符串，转换为数组
+                  // If it's a string, convert to array
                   fields[table] = [fieldValue];
                 }
               } else if (Array.isArray(item.database.fields[table])) {
                 const fieldArray = item.database.fields[table];
-                // 如果数组包含"all"标识符，直接使用
+                // If array contains "all" identifier, use directly
                 if (fieldArray.includes('all')) {
                   fields[table] = ['all'];
                 } else {
-                  // 如果已经是数组，直接使用
+                  // If already an array, use directly
                   fields[table] = fieldArray;
                 }
               }
@@ -479,7 +525,7 @@ const JobList: React.FC = () => {
               password: item.database?.password || '',
               database: item.database?.database || '',
               tables: item.database?.tables || [],
-              fields: fields, // 使用处理后的fields
+              fields: fields, // Use processed fields
             },
             destination: {
               gcsPath: item.destination?.gcsPath || '',
@@ -489,7 +535,7 @@ const JobList: React.FC = () => {
             schedule: item.schedule || '',
             lastExecution: item.lastBackupTime
               ? {
-                  status: 'success' as ExecutionStatus, // 假设有备份时间表示成功
+                  status: 'success' as ExecutionStatus, // Assume backup time indicates success
                   time: item.lastBackupTime,
                   message: '',
                 }
@@ -497,10 +543,12 @@ const JobList: React.FC = () => {
             nextExecution: item.nextBackupTime || '',
             status: (item.status as JobStatus) || 'disabled',
             fileType: (item.format as 'json' | 'bson' | 'csv') || 'json',
-            compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // 处理压缩类型
-            backupType: (item.backupType as 'full' | 'incremental') || 'full', // 处理备份类型
-            query: item.query || '{}', // 处理查询条件
-            sourceType: item.sourceType as 'mongodb' | 'mysql' | 'postgresql', // 直接使用API返回的源类型
+            compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // Handle compression type
+            backupType: (item.backupType as 'full' | 'incremental') || 'full', // Handle backup type
+            query: item.query || '{}', // Handle query conditions
+            sourceType: item.sourceType as 'mongodb' | 'mysql' | 'postgresql', // Use API returned source type directly
+            tableSelectionMode: (item.tableSelectionMode as 'fixed' | 'regex') || 'fixed', // Add table selection mode
+            regexPattern: item.regexPattern || '', // Add regular expression pattern
             createdAt: item.lastUpdateTime || '',
             updatedAt: item.lastUpdateTime || '',
           };
@@ -533,22 +581,22 @@ const JobList: React.FC = () => {
           });
         }
 
-        console.log('获取到的任务数据:', mappedData);
+        console.log('Retrieved task data:', mappedData);
         if (mappedData.length > 0) {
-          console.log('字段映射结果示例:', mappedData[0].database.fields || {});
+          console.log('Field mapping result example:', mappedData[0].database.fields || {});
         } else {
-          console.log('没有找到任何备份任务');
+          console.log('No backup tasks found');
         }
       } else {
         // 只有在API明确返回错误时才显示错误消息
-        console.error('获取任务列表失败:', result.message);
+        console.error('Failed to get task list:', result.message);
         message.error(
           result.message || intl.formatMessage({ id: 'pages.backup.messages.fetchFailed' }),
         );
       }
     } catch (error) {
       // 只有在网络错误或解析错误时才显示错误消息
-      console.error('获取任务列表失败:', error);
+      console.error('Failed to get task list:', error);
       message.error(intl.formatMessage({ id: 'pages.backup.messages.fetchFailed' }));
     } finally {
       setLoading(false);
@@ -583,7 +631,7 @@ const JobList: React.FC = () => {
   useEffect(() => {
     // 这个effect主要用于调试和监控
     if (pollingTasks.size > 0) {
-      console.log('当前正在轮询的任务:', Array.from(pollingTasks.keys()));
+      console.log('Currently polling tasks:', Array.from(pollingTasks.keys()));
     }
   }, [pollingTasks]);
 
@@ -660,7 +708,7 @@ const JobList: React.FC = () => {
         return mockFields;
       }
     } catch (error) {
-      console.error('获取数据库表字段失败:', error);
+      console.error('Failed to get database table fields:', error);
       return [];
     }
   };
@@ -715,7 +763,7 @@ const JobList: React.FC = () => {
 
       return tables;
     } catch (error) {
-      console.error('处理表格数据时出错:', error);
+      console.error('Error processing table data:', error);
       return [];
     }
   };
@@ -822,6 +870,87 @@ const JobList: React.FC = () => {
     return option.title.toLowerCase().indexOf(inputValue.toLowerCase()) > -1;
   };
 
+  // 验证正则表达式
+  const validateRegexPattern = (pattern: string) => {
+    try {
+      new RegExp(pattern);
+      return { valid: true };
+    } catch (error) {
+      return {
+        valid: false,
+        error: error instanceof Error ? error.message : 'Invalid regular expression',
+      };
+    }
+  };
+
+  // 获取当前表列表（优先使用API数据，否则使用模拟数据）
+  const getCurrentTables = () => {
+    if (allTables.length > 0) {
+      return allTables;
+    }
+    // 降级到模拟数据，但移除不存在的 users2
+    return [
+      'users',
+      'users1',
+      'orders',
+      'PurchaseHistory_202408',
+      'PurchaseHistory_202409',
+      'PurchaseHistory_202410',
+      'PurchaseHistory_202411',
+      'PurchaseHistory_202412',
+      'StaffItemScanHistory_202408',
+      'StaffItemScanHistory_202409',
+      'StaffItemScanHistory_202410',
+      'StaffItemScanHistory_202411',
+      'StaffItemScanHistory_202412',
+      'SalesHistory_202408',
+      'SalesHistory_202409',
+      'inventory',
+      'products',
+      'PurchaseHistoryForCompany',
+      'StaffItemScanHistoryForCompany',
+    ];
+  };
+
+  // 正则表达式匹配表名
+  const matchTablesByRegex = (pattern: string) => {
+    console.log('=== matchTablesByRegex called ===');
+    console.log('Input pattern:', pattern);
+    console.log('Current allTables state:', allTables);
+
+    if (!pattern.trim()) {
+      console.log('pattern is empty, clearing match results');
+      setMatchedTables([]);
+      setPatternValidation({ valid: true });
+      return;
+    }
+
+    console.log('Starting regex validation...');
+    const validation = validateRegexPattern(pattern);
+    console.log('Validation result:', validation);
+    setPatternValidation(validation);
+
+    if (!validation.valid) {
+      console.log('Invalid regex pattern, clearing match results');
+      setMatchedTables([]);
+      return;
+    }
+
+    try {
+      const regex = new RegExp(pattern);
+      const tables = getCurrentTables();
+      console.log('=== Starting table matching ===');
+      console.log('Using table list:', tables);
+      console.log('Using regex pattern:', regex);
+      const matched = tables.filter((table) => regex.test(table));
+      console.log('Match results:', matched);
+      setMatchedTables(matched);
+    } catch (error) {
+      console.error('Error during matching process:', error);
+      setMatchedTables([]);
+    }
+  };
+
   // 打开创建任务模态框
   const showCreateJobModal = () => {
     // 重置表单状态
@@ -843,6 +972,12 @@ const JobList: React.FC = () => {
       backupType: 'full',
       query: '{}',
       sourceType: 'mongodb',
+      tableSelectionMode: 'fixed', // 默认为固定模式
+      regexPattern: '',
+      sharedConfig: {
+        fields: ['all'], // 默认所有字段
+        query: '{}',
+      },
     });
 
     setSelectedTables([]);
@@ -854,12 +989,25 @@ const JobList: React.FC = () => {
     setCurrentStep(0);
     setEditingJobId('');
 
+    // 重置正则相关状态
+    setRegexPattern('');
+    setMatchedTables([]);
+    setPatternValidation({ valid: true });
+
     // 打开对话框
     setJobModalVisible(true);
   };
 
   // 打开编辑任务对话框
   const showEditJobModal = (jobId: string) => {
+    console.log('=== showEditJobModal function called ===');
+    console.log('Requested task ID for editing:', jobId);
+    console.log('Current state before function call:');
+    console.log('- Current editingJobId:', editingJobId);
+    console.log('- Current jobFormData.tableSelectionMode:', jobFormData.tableSelectionMode);
+    console.log('- Current regexPattern:', regexPattern);
+    console.log('- Current matchedTables:', matchedTables);
+
     // 从jobs数组中获取完整的任务数据
     const job = jobs.find((j) => j.id === jobId);
     if (!job) {
@@ -867,8 +1015,15 @@ const JobList: React.FC = () => {
       return;
     }
 
-    console.log('加载任务进行编辑:', job);
-    console.log('当前sourceType值:', job.sourceType); // 调试输出
+    console.log('=== Starting task editing ===');
+    console.log('Task ID:', jobId);
+    console.log('Complete task data:', JSON.stringify(job, null, 2));
+    console.log('Key field extraction:');
+    console.log('- sourceType:', job.sourceType);
+    console.log('- tableSelectionMode:', job.tableSelectionMode);
+    console.log('- regexPattern:', job.regexPattern);
+    console.log('- Current editingJobId state:', editingJobId);
+    console.log('- Current jobFormData state:', JSON.stringify(jobFormData, null, 2));
 
     // 确保从第一步开始显示
     setCurrentStep(0);
@@ -995,13 +1150,62 @@ const JobList: React.FC = () => {
       backupType: job.backupType || 'full', // 默认为全量备份
       query: typeof job.query === 'object' ? JSON.stringify(job.query) : job.query || '{}', // 确保query不是undefined，并且是字符串
       sourceType: job.sourceType || 'mongodb', // 使用API返回的sourceType字段
+      // 新增：正则表达式模式相关字段
+      tableSelectionMode: job.tableSelectionMode || 'fixed',
+      regexPattern: job.regexPattern || '',
+      sharedConfig: job.sharedConfig || {
+        fields: ['all'],
+        query: '{}',
+      },
     };
 
-    console.log('根据最新任务数据设置的jobFormData:', formData);
+    console.log('=== 即将设置jobFormData ===');
+    console.log('新的jobFormData数据:', JSON.stringify(formData, null, 2));
+    console.log('特别关注的字段:');
+    console.log('- tableSelectionMode:', formData.tableSelectionMode);
+    console.log('- regexPattern:', formData.regexPattern);
 
-    // 确保状态更新
-    setJobFormData(formData);
-    setSelectedTables(job.database.tables);
+    // 使用flushSync确保状态同步更新
+    flushSync(() => {
+      console.log('=== 执行setJobFormData ===');
+      setJobFormData(formData);
+      setSelectedTables(job.database.tables);
+    });
+
+    console.log('=== jobFormData设置完成 ===');
+    console.log('formData.tableSelectionMode:', formData.tableSelectionMode);
+
+    // 恢复正则表达式相关状态
+    console.log('=== 开始恢复正则表达式相关状态 ===');
+    console.log('job.tableSelectionMode:', job.tableSelectionMode);
+    console.log('job.regexPattern:', job.regexPattern);
+    console.log('当前regexPattern状态:', regexPattern);
+    console.log('当前matchedTables状态:', matchedTables);
+
+    if (job.tableSelectionMode === 'regex') {
+      console.log('=== 处理正则模式 ===');
+      console.log('即将设置regexPattern为:', job.regexPattern);
+      flushSync(() => {
+        setRegexPattern(job.regexPattern || '');
+      });
+      console.log('regexPattern设置完成');
+
+      // 重新匹配表
+      if (job.regexPattern) {
+        console.log('=== 开始重新匹配表 ===');
+        console.log('使用的正则表达式:', job.regexPattern);
+        matchTablesByRegex(job.regexPattern);
+      } else {
+        console.log('没有正则表达式，跳过匹配');
+      }
+    } else {
+      console.log('=== 处理固定模式 ===');
+      flushSync(() => {
+        setRegexPattern('');
+        setMatchedTables([]);
+      });
+      console.log('固定模式状态设置完成');
+    }
 
     // 获取表和字段信息，传入最新的表单数据
     handleTablesUpdated(job.database.tables, formData);
@@ -1009,23 +1213,73 @@ const JobList: React.FC = () => {
     // 先打开模态框
     setJobModalVisible(true);
 
-    // 在模态框打开后，设置表单的初始值，确保sourceType被正确设置
+    // 在模态框打开后，设置表单的初始值，确保所有字段被正确设置
     // 这里延迟时间设置更长，确保模态框和表单完全渲染完成
     setTimeout(() => {
       if (formRef.current) {
         try {
-          console.log('手动设置sourceType字段值为:', job.sourceType);
+          console.log('手动设置表单字段值为:', {
+            sourceType: job.sourceType,
+            name: job.name,
+            tableSelectionMode: job.tableSelectionMode,
+            regexPattern: job.regexPattern,
+          });
 
           // 重要: 先设置表单字段，然后强制更新表单
           formRef.current.setFieldsValue({
             sourceType: job.sourceType || 'mongodb',
             name: job.name,
+            tableSelectionMode: job.tableSelectionMode || 'fixed',
+            regexPattern: job.regexPattern || '',
           });
 
           // 记录日志以便调试
           const currentValues = formRef.current.getFieldsValue();
-          console.log('设置后的sourceType值:', currentValues.sourceType);
-          console.log('所有表单字段值:', currentValues);
+          console.log('设置后的表单字段值:', currentValues);
+
+          // 再次确保正则表达式状态正确设置
+          console.log('=== 延迟后再次检查和设置状态 ===');
+          console.log('job.tableSelectionMode:', job.tableSelectionMode);
+          console.log('job.regexPattern:', job.regexPattern);
+          console.log('当前jobFormData.tableSelectionMode:', jobFormData.tableSelectionMode);
+          console.log('当前regexPattern状态:', regexPattern);
+
+          if (job.tableSelectionMode === 'regex') {
+            console.log('=== 延迟后处理正则模式 ===');
+            console.log('即将再次设置regexPattern为:', job.regexPattern);
+
+            // 确保 regexPattern 状态与 jobFormData 同步
+            setRegexPattern(job.regexPattern || '');
+
+            // 确保 tableSelectionMode 在 jobFormData 中正确设置
+            setJobFormData((prev) => {
+              console.log('=== 延迟后更新jobFormData ===');
+              console.log('prev:', prev);
+              const updated = {
+                ...prev,
+                tableSelectionMode: 'regex' as 'fixed' | 'regex',
+                regexPattern: job.regexPattern || '',
+              };
+              console.log('updated:', updated);
+              return updated;
+            });
+
+            // 如果有正则表达式，执行匹配
+            if (job.regexPattern) {
+              console.log('=== 延迟后执行表匹配 ===');
+              matchTablesByRegex(job.regexPattern);
+            }
+          } else {
+            console.log('=== 延迟后处理固定模式 ===');
+            // 确保固定模式的状态正确
+            setRegexPattern('');
+            setMatchedTables([]);
+            setJobFormData((prev) => ({
+              ...prev,
+              tableSelectionMode: 'fixed',
+              regexPattern: '',
+            }));
+          }
         } catch (error) {
           console.error('设置表单字段值失败:', error);
         }
@@ -1094,6 +1348,14 @@ const JobList: React.FC = () => {
           fileType: 'json',
           backupType: 'full',
           query: '{}',
+          compressionType: 'zip',
+          sourceType: 'mongodb',
+          tableSelectionMode: 'fixed',
+          regexPattern: '',
+          sharedConfig: {
+            fields: ['all'],
+            query: '{}',
+          },
         });
       } else {
         console.log('是编辑状态，保留表单数据');
@@ -1137,7 +1399,7 @@ const JobList: React.FC = () => {
           username: isNestedStructure ? values.basic.username || '' : values.username || '',
           password: isNestedStructure ? values.basic.password || '' : values.password || '',
           database: isNestedStructure ? values.basic.database : values.database,
-          tables: selectedTables,
+          tables: jobFormData.tableSelectionMode === 'regex' ? matchedTables : selectedTables,
           fields: jobFormData.selectedFields || {},
         },
         destination: {
@@ -1157,21 +1419,25 @@ const JobList: React.FC = () => {
               ? JSON.parse(jobFormData.query)
               : jobFormData.query
             : {},
+        // 新增：正则表达式模式相关字段
+        tableSelectionMode: jobFormData.tableSelectionMode || 'fixed',
+        regexPattern: jobFormData.regexPattern || '',
+        sharedConfig: jobFormData.sharedConfig || null,
       };
 
       // 检查必要的字段是否存在
       if (!requestData.name) {
-        message.error('任务名称不能为空');
+        message.error('Task name cannot be empty');
         return false;
       }
 
       if (!requestData.database.database) {
-        message.error('数据库名称不能为空');
+        message.error('Database name cannot be empty');
         return false;
       }
 
       if (!requestData.schedule) {
-        message.error('备份计划不能为空');
+        message.error('Backup schedule cannot be empty');
         return false;
       }
 
@@ -1332,7 +1598,7 @@ const JobList: React.FC = () => {
     // 保存原始状态，以便在失败时恢复
     const originalJob = jobs.find((j) => j.id === jobId);
     if (!originalJob) {
-      message.error('未找到对应的任务');
+      message.error('Corresponding task not found');
       return;
     }
 
@@ -1766,7 +2032,13 @@ const JobList: React.FC = () => {
       render: (_, record) => (
         <>
           <div>Database: {record.database.database}</div>
-          <div>Tables: {record.database.tables.join(', ')}</div>
+          <div>
+            {record.tableSelectionMode === 'regex' ? (
+              <>Pattern: {record.regexPattern || 'N/A'}</>
+            ) : (
+              <>Tables: {record.database.tables.join(', ')}</>
+            )}
+          </div>
           <div>Format: {record.fileType.toUpperCase()}</div>
         </>
       ),
@@ -2018,20 +2290,20 @@ const JobList: React.FC = () => {
             Object.keys(item.database.fields).forEach((table) => {
               if (typeof item.database.fields[table] === 'string') {
                 const fieldValue = item.database.fields[table];
-                // 如果是"all"标识符，直接使用
+                // If it's "all" identifier, use directly
                 if (fieldValue === 'all') {
                   fields[table] = ['all'];
                 } else {
-                  // 如果是字符串，转换为数组
+                  // If it's a string, convert to array
                   fields[table] = [fieldValue];
                 }
               } else if (Array.isArray(item.database.fields[table])) {
                 const fieldArray = item.database.fields[table];
-                // 如果数组包含"all"标识符，直接使用
+                // If array contains "all" identifier, use directly
                 if (fieldArray.includes('all')) {
                   fields[table] = ['all'];
                 } else {
-                  // 如果已经是数组，直接使用
+                  // If already an array, use directly
                   fields[table] = fieldArray;
                 }
               }
@@ -2047,7 +2319,7 @@ const JobList: React.FC = () => {
               password: item.database?.password || '',
               database: item.database?.database || '',
               tables: item.database?.tables || [],
-              fields: fields, // 使用处理后的fields
+              fields: fields, // Use processed fields
             },
             destination: {
               gcsPath: item.destination?.gcsPath || '',
@@ -2057,7 +2329,7 @@ const JobList: React.FC = () => {
             schedule: item.schedule || '',
             lastExecution: item.lastBackupTime
               ? {
-                  status: 'success' as ExecutionStatus, // 假设有备份时间表示成功
+                  status: 'success' as ExecutionStatus, // Assume backup time indicates success
                   time: item.lastBackupTime,
                   message: '',
                 }
@@ -2065,10 +2337,12 @@ const JobList: React.FC = () => {
             nextExecution: item.nextBackupTime || '',
             status: (item.status as JobStatus) || 'disabled',
             fileType: (item.format as 'json' | 'bson' | 'csv') || 'json',
-            compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // 处理压缩类型
-            backupType: (item.backupType as 'full' | 'incremental') || 'full', // 处理备份类型
-            query: item.query || '{}', // 处理查询条件
-            sourceType: item.sourceType as 'mongodb' | 'mysql' | 'postgresql', // 直接使用API返回的源类型
+            compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // Handle compression type
+            backupType: (item.backupType as 'full' | 'incremental') || 'full', // Handle backup type
+            query: item.query || '{}', // Handle query conditions
+            sourceType: item.sourceType as 'mongodb' | 'mysql' | 'postgresql', // Use API returned source type directly
+            tableSelectionMode: (item.tableSelectionMode as 'fixed' | 'regex') || 'fixed', // Add table selection mode
+            regexPattern: item.regexPattern || '', // Add regular expression pattern
             createdAt: item.lastUpdateTime || '',
             updatedAt: item.lastUpdateTime || '',
           };
@@ -2178,7 +2452,7 @@ const JobList: React.FC = () => {
 
       // 构建API请求参数，参考AddSync.tsx
       const payload = {
-        dbType: formData.sourceType, // 直接使用传入的sourceType
+        dbType: formData.sourceType || 'mongodb', // 提供默认值避免undefined
         host: formData.host,
         port: formData.port,
         user: formData.username || '',
@@ -2189,20 +2463,17 @@ const JobList: React.FC = () => {
       console.log('Testing database connection with payload:', payload);
 
       try {
-        // 调用与AddSync.tsx相同的API端点
-        const response = await fetch('/api/test-connection', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify(payload),
-        });
+        // 使用新的API服务调用
+        const result = await testConnection(payload);
 
-        const result = await response.json();
-
-        if (response.ok && result.success) {
+        if (result.success && result.data.tables) {
           // 获取数据库表信息并处理表数据
           const tables: string[] = result.data.tables;
+
+          // 更新所有表的状态，用于正则表达式匹配
+          setAllTables(tables);
+
+          // 处理表数据更新
           await handleTablesUpdated(tables, formData);
 
           // 测试成功消息
@@ -2211,7 +2482,8 @@ const JobList: React.FC = () => {
         } else {
           // 显示错误消息
           message.error(
-            result.error || intl.formatMessage({ id: 'pages.backup.messages.connectionFailed' }),
+            result.data.message ||
+              intl.formatMessage({ id: 'pages.backup.messages.connectionFailed' }),
           );
           return false;
         }
@@ -2254,7 +2526,7 @@ const JobList: React.FC = () => {
       // 直接从表单获取数据并进行测试连接
       if (!formRef.current) {
         console.error('表单实例不存在，无法验证');
-        message.error('表单实例不存在，请重试');
+        message.error('Form instance does not exist, please try again');
         return false;
       }
 
@@ -2398,6 +2670,8 @@ const JobList: React.FC = () => {
           retention: 30,
           backupType: 'full',
           query: '{}',
+          compressionType: 'zip',
+          tableSelectionMode: 'fixed',
         };
 
         console.log('步骤验证使用的测试数据:', testData);
@@ -2440,7 +2714,7 @@ const JobList: React.FC = () => {
         }
       } catch (error) {
         console.error('处理步骤验证时出错:', error);
-        message.error('验证过程中发生错误，请重试');
+        message.error('Error occurred during validation, please try again');
         return false;
       }
     }
@@ -2521,46 +2795,73 @@ const JobList: React.FC = () => {
 
   // 添加查询条件字段
   const handleAddQueryField = () => {
-    if (!currentQueryTable) {
-      message.warning(intl.formatMessage({ id: 'pages.backup.dataSelection.selectTableFirst' }));
-      return;
-    }
-
     if (!currentQueryField) {
       message.warning(intl.formatMessage({ id: 'pages.backup.query.fieldRequired' }));
       return;
     }
 
-    // 添加查询字段到列表
-    let newField: QueryField = {
-      table: currentQueryTable,
-      field: currentQueryField,
-      operator: currentQueryOperator,
-      value: currentQueryValue,
-    };
+    // 在正则表达式模式下，对所有匹配的表应用查询字段；在固定模式下，只对当前选中的表应用
+    let tablesToApply: string[] = [];
 
-    // 如果是日期范围查询，添加相关字段
-    if (currentQueryOperator === 'dateRange') {
-      try {
-        const dateConfig = JSON.parse(currentQueryValue);
-        newField = {
-          ...newField,
-          isDateRange: true,
-          dateRange: {
-            type: dateConfig.type as 'daily' | 'weekly' | 'monthly' | 'custom',
-            startOffset: dateConfig.startOffset,
-            endOffset: dateConfig.endOffset,
-          },
-        };
-      } catch (e) {
-        console.error('解析日期范围配置失败:', e);
-        message.error(intl.formatMessage({ id: 'pages.backup.query.invalidDateRange' }));
-        return;
-      }
+    if (jobFormData.tableSelectionMode === 'regex' && matchedTables.length > 0) {
+      // 正则表达式模式：对所有匹配的表应用查询字段
+      tablesToApply = matchedTables;
+    } else if (jobFormData.tableSelectionMode === 'fixed' && currentQueryTable) {
+      // 固定模式：只对当前选中的表应用查询字段
+      tablesToApply = [currentQueryTable];
+    } else {
+      // 没有选中表或没有匹配的表
+      const errorMsg =
+        jobFormData.tableSelectionMode === 'regex'
+          ? 'Please set up regular expression table matching first'
+          : intl.formatMessage({ id: 'pages.backup.dataSelection.selectTableFirst' });
+      message.warning(errorMsg);
+      return;
     }
 
-    const newQueryFields = [...queryFields, newField];
+    // 为每个目标表创建查询字段
+    const newFields: QueryField[] = [];
+
+    tablesToApply.forEach((tableName) => {
+      let newField: QueryField = {
+        table: tableName,
+        field: currentQueryField,
+        operator: currentQueryOperator,
+        value: currentQueryValue,
+      };
+
+      // 如果是日期范围查询，添加相关字段
+      if (currentQueryOperator === 'dateRange') {
+        try {
+          const dateConfig = JSON.parse(currentQueryValue);
+          newField = {
+            ...newField,
+            isDateRange: true,
+            dateRange: {
+              type: dateConfig.type as 'daily' | 'weekly' | 'monthly' | 'custom',
+              startOffset: dateConfig.startOffset,
+              endOffset: dateConfig.endOffset,
+            },
+          };
+        } catch (e) {
+          console.error('解析日期范围配置失败:', e);
+          message.error(intl.formatMessage({ id: 'pages.backup.query.invalidDateRange' }));
+          return;
+        }
+      }
+
+      newFields.push(newField);
+    });
+
+    const newQueryFields = [...queryFields, ...newFields];
     setQueryFields(newQueryFields);
+
+    // 显示成功消息
+    if (tablesToApply.length > 1) {
+      message.success(`已为 ${tablesToApply.length} 个表添加查询字段: ${tablesToApply.join(', ')}`);
+    } else {
+      message.success(`已为表 ${tablesToApply[0]} 添加查询字段`);
+    }
 
     // 重置输入
     setCurrentQueryField('');
@@ -2966,7 +3267,7 @@ const JobList: React.FC = () => {
               type="primary"
               onClick={async () => {
                 if (!formRef.current) {
-                  message.error('表单实例不存在，请重试');
+                  message.error('Form instance does not exist, please try again');
                   return;
                 }
 
@@ -3054,6 +3355,8 @@ const JobList: React.FC = () => {
                     retention: 30,
                     backupType: 'full',
                     query: '{}',
+                    compressionType: 'zip',
+                    tableSelectionMode: 'fixed',
                   };
 
                   console.log('测试连接使用的完整数据:', testData);
@@ -3062,7 +3365,7 @@ const JobList: React.FC = () => {
                   await testDatabaseConnection(testData);
                 } catch (error) {
                   console.error('测试连接过程中出错:', error);
-                  message.error('测试连接失败');
+                  message.error('Connection test failed');
                 }
               }}
             >
@@ -3075,8 +3378,8 @@ const JobList: React.FC = () => {
         <StepsForm.StepForm
           name="dataSelectionAndDestination"
           title={
-            intl.formatMessage({ id: 'pages.backup.tabs.dataSelectionAndDestination' }) ||
-            'Data Selection & Target Location'
+            (intl.formatMessage({ id: 'pages.backup.tabs.dataSelectionAndDestination' }) ||
+              'Data Selection & Target Location') as string
           }
           initialValues={{
             backupType: jobFormData.backupType || 'full',
@@ -3086,37 +3389,195 @@ const JobList: React.FC = () => {
           }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>
+            {/* 表选择模式 */}
             <div style={{ marginBottom: 16 }}>
-              <Row gutter={[0, 16]}>
-                <Col span={24}>
-                  <Transfer
-                    dataSource={tableItems}
-                    titles={[
-                      intl.formatMessage({ id: 'pages.backup.dataSelection.transfer.available' }),
-                      intl.formatMessage({ id: 'pages.backup.dataSelection.transfer.selected' }),
-                    ]}
-                    targetKeys={targetTableKeys}
-                    onChange={handleTableChange}
-                    filterOption={filterTableOption}
-                    showSearch
-                    oneWay
-                    render={(item) => item.title}
-                    listStyle={{
-                      width: 300,
-                      height: 300,
-                    }}
-                    operations={[
-                      intl.formatMessage({ id: 'pages.backup.dataSelection.transfer.selectAdd' }),
-                      intl.formatMessage({
-                        id: 'pages.backup.dataSelection.transfer.selectRemove',
-                      }),
-                    ]}
-                  />
-                </Col>
-              </Row>
+              <Card size="small" title="Table Selection Mode">
+                <Radio.Group
+                  value={(() => {
+                    console.log('=== Radio.Group 渲染 ===');
+                    console.log(
+                      '当前jobFormData.tableSelectionMode:',
+                      jobFormData.tableSelectionMode,
+                    );
+                    console.log('当前editingJobId:', editingJobId);
+                    return jobFormData.tableSelectionMode;
+                  })()}
+                  onChange={(e) => {
+                    console.log('=== Radio.Group onChange触发 ===');
+                    console.log('选择的模式:', e.target.value);
+                    console.log('当前editingJobId:', editingJobId);
+                    const mode = e.target.value;
+                    setJobFormData((prev) => ({
+                      ...prev,
+                      tableSelectionMode: mode,
+                    }));
+
+                    // 处理模式切换
+                    if (mode === 'regex') {
+                      // 切换到正则模式
+                      if (!editingJobId) {
+                        // 新建模式：重置正则表达式状态
+                        setRegexPattern('');
+                        setMatchedTables([]);
+                      } else {
+                        // 编辑模式：恢复已保存的正则表达式
+                        const currentJob = jobs.find((j) => j.id === editingJobId);
+                        if (currentJob && currentJob.regexPattern) {
+                          setRegexPattern(currentJob.regexPattern);
+                          matchTablesByRegex(currentJob.regexPattern);
+                        } else {
+                          setRegexPattern('');
+                          setMatchedTables([]);
+                        }
+                      }
+                    } else {
+                      // 切换到固定模式：清除正则表达式状态
+                      setRegexPattern('');
+                      setMatchedTables([]);
+                    }
+                  }}
+                >
+                  <Radio value="fixed">Select by table name</Radio>
+                  <Radio value="regex">Match by regular expression</Radio>
+                </Radio.Group>
+                <div style={{ marginTop: 8, fontSize: '12px', color: '#666' }}>
+                  {jobFormData.tableSelectionMode === 'fixed'
+                    ? 'Select tables individually, each table can be configured with independent fields and query conditions'
+                    : 'Use regular expressions to match multiple tables, all matched tables share the same configuration'}
+                </div>
+              </Card>
             </div>
 
-            {targetTableKeys.length > 0 && (
+            {/* 正则表达式模式界面 */}
+            {jobFormData.tableSelectionMode === 'regex' && (
+              <div style={{ marginBottom: 16 }}>
+                <Card size="small" title="Regular Expression Match">
+                  <div style={{ marginBottom: 16 }}>
+                    <label style={{ display: 'block', marginBottom: 4, fontWeight: 'bold' }}>
+                      Table Name Matching Pattern:
+                    </label>
+                    <Input
+                      placeholder="e.g., PurchaseHistory_\d{6}$ matches monthly tables"
+                      value={(() => {
+                        console.log('=== 正则输入框 渲染 ===');
+                        console.log('当前regexPattern状态:', regexPattern);
+                        console.log('当前jobFormData.regexPattern:', jobFormData.regexPattern);
+                        console.log(
+                          '当前jobFormData.tableSelectionMode:',
+                          jobFormData.tableSelectionMode,
+                        );
+                        return regexPattern;
+                      })()}
+                      onChange={(e) => {
+                        console.log('=== 正则输入框 onChange触发 ===');
+                        console.log('输入的值:', e.target.value);
+                        const pattern = e.target.value;
+                        setRegexPattern(pattern);
+                        matchTablesByRegex(pattern);
+                        setJobFormData((prev) => ({
+                          ...prev,
+                          regexPattern: pattern,
+                        }));
+                      }}
+                      status={!patternValidation.valid ? 'error' : ''}
+                    />
+                    {!patternValidation.valid && (
+                      <div style={{ color: '#ff4d4f', fontSize: '12px', marginTop: 4 }}>
+                        {patternValidation.error}
+                      </div>
+                    )}
+                    <div style={{ marginTop: 8, fontSize: '12px', color: '#666' }}>
+                      <strong>Common Examples:</strong>
+                      <div>
+                        • <code>users\d+$</code> - matches users1, users2, users3, etc.
+                      </div>
+                      <div>
+                        • <code>PurchaseHistory_\d{'{6}'}$</code> - matches PurchaseHistory_202408
+                        and other monthly tables
+                      </div>
+                      <div>
+                        • <code>.*History.*</code> - matches all tables containing History
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 匹配结果 */}
+                  {regexPattern && (
+                    <div>
+                      <div style={{ fontWeight: 'bold', marginBottom: 8 }}>
+                        Matched Tables ({matchedTables.length}):
+                      </div>
+                      {matchedTables.length > 0 ? (
+                        <div
+                          style={{
+                            maxHeight: '120px',
+                            overflow: 'auto',
+                            border: '1px solid #d9d9d9',
+                            borderRadius: '4px',
+                            padding: '8px',
+                            backgroundColor: '#fafafa',
+                          }}
+                        >
+                          {matchedTables.map((table, index) => (
+                            <Tag key={index} color="blue" style={{ margin: 2 }}>
+                              {table}
+                            </Tag>
+                          ))}
+                        </div>
+                      ) : (
+                        <div
+                          style={{
+                            padding: '16px',
+                            textAlign: 'center',
+                            color: '#999',
+                            border: '1px dashed #d9d9d9',
+                            borderRadius: '4px',
+                          }}
+                        >
+                          No matching tables found
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </Card>
+              </div>
+            )}
+
+            {/* 固定模式的Transfer组件 */}
+            {jobFormData.tableSelectionMode === 'fixed' && (
+              <div style={{ marginBottom: 16 }}>
+                <Row gutter={[0, 16]}>
+                  <Col span={24}>
+                    <Transfer
+                      dataSource={tableItems}
+                      titles={[
+                        intl.formatMessage({ id: 'pages.backup.dataSelection.transfer.available' }),
+                        intl.formatMessage({ id: 'pages.backup.dataSelection.transfer.selected' }),
+                      ]}
+                      targetKeys={targetTableKeys}
+                      onChange={handleTableChange}
+                      filterOption={filterTableOption}
+                      showSearch
+                      oneWay
+                      render={(item) => item.title}
+                      listStyle={{
+                        width: 300,
+                        height: 300,
+                      }}
+                      operations={[
+                        intl.formatMessage({ id: 'pages.backup.dataSelection.transfer.selectAdd' }),
+                        intl.formatMessage({
+                          id: 'pages.backup.dataSelection.transfer.selectRemove',
+                        }),
+                      ]}
+                    />
+                  </Col>
+                </Row>
+              </div>
+            )}
+
+            {((targetTableKeys.length > 0 && jobFormData.tableSelectionMode === 'fixed') ||
+              (jobFormData.tableSelectionMode === 'regex' && matchedTables.length > 0)) && (
               <div
                 style={{
                   marginTop: 16,
@@ -3251,7 +3712,10 @@ const JobList: React.FC = () => {
                         </Typography.Text>
                       </div>
                       <Table
-                        dataSource={targetTableKeys.map((tableName) => ({
+                        dataSource={(jobFormData.tableSelectionMode === 'regex'
+                          ? matchedTables
+                          : targetTableKeys
+                        ).map((tableName) => ({
                           key: tableName,
                           tableName,
                           fieldCount: tableFields[tableName]?.length || 0,
@@ -3313,7 +3777,23 @@ const JobList: React.FC = () => {
                           onClick: () => {
                             setCurrentTable(record.tableName);
                             setCurrentQueryTable(record.tableName);
-                            handleViewTableFields(record.tableName);
+                            // 在正则模式下，需要确保表字段被加载
+                            if (jobFormData.tableSelectionMode === 'regex') {
+                              // 模拟字段数据，实际应用中这里会调用API
+                              const mockFields = [
+                                { key: 'id', title: 'id', type: 'string' },
+                                { key: 'name', title: 'name', type: 'string' },
+                                { key: 'email', title: 'email', type: 'string' },
+                                { key: 'created_at', title: 'created_at', type: 'date' },
+                                { key: 'updated_at', title: 'updated_at', type: 'date' },
+                              ];
+                              setTableFields((prev) => ({
+                                ...prev,
+                                [record.tableName]: mockFields,
+                              }));
+                            } else {
+                              handleViewTableFields(record.tableName);
+                            }
                           },
                           style: { cursor: 'pointer' },
                         })}
@@ -3361,13 +3841,16 @@ const JobList: React.FC = () => {
                         boxSizing: 'border-box',
                       }}
                     >
-                      {currentTable ? (
+                      {(jobFormData.tableSelectionMode === 'fixed' && currentTable) ||
+                      (jobFormData.tableSelectionMode === 'regex' && matchedTables.length > 0) ? (
                         <>
                           <div style={{ marginBottom: '12px' }}>
                             <Typography.Text type="secondary" style={{ fontSize: '14px' }}>
-                              {intl.formatMessage({
-                                id: 'pages.backup.dataSelection.queryBuilder.help',
-                              })}
+                              {jobFormData.tableSelectionMode === 'regex'
+                                ? `Query fields will be applied to all matched tables (${matchedTables.length}): ${matchedTables.join(', ')}`
+                                : intl.formatMessage({
+                                    id: 'pages.backup.dataSelection.queryBuilder.help',
+                                  })}
                             </Typography.Text>
                           </div>
 
@@ -3509,7 +3992,13 @@ const JobList: React.FC = () => {
                                   type="primary"
                                   icon={<PlusOutlined />}
                                   onClick={handleAddQueryField}
-                                  disabled={!currentQueryTable || !currentQueryField}
+                                  disabled={
+                                    !currentQueryField ||
+                                    (jobFormData.tableSelectionMode === 'fixed' &&
+                                      !currentQueryTable) ||
+                                    (jobFormData.tableSelectionMode === 'regex' &&
+                                      matchedTables.length === 0)
+                                  }
                                 />
                               </Col>
                             </Row>
@@ -3740,9 +4229,13 @@ const JobList: React.FC = () => {
                       ) : (
                         <div style={{ textAlign: 'center', padding: '50px 20px' }}>
                           <Empty
-                            description={intl.formatMessage({
-                              id: 'pages.backup.dataSelection.selectTableFirst',
-                            })}
+                            description={
+                              jobFormData.tableSelectionMode === 'regex'
+                                ? 'Please set up regular expression table matching first'
+                                : intl.formatMessage({
+                                    id: 'pages.backup.dataSelection.selectTableFirst',
+                                  })
+                            }
                             image={Empty.PRESENTED_IMAGE_SIMPLE}
                           />
                         </div>

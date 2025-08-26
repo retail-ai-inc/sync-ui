@@ -120,6 +120,30 @@ export async function deleteSyncTask(id: number) {
 }
 
 /**
+ * POST /api/test-connection
+ * 测试数据库连接并返回所有表
+ */
+export async function testConnection(params: {
+  dbType: string;
+  host: string;
+  port: string;
+  user: string;
+  password: string;
+  database: string;
+}) {
+  return request<{
+    success: boolean;
+    data: {
+      tables?: string[];
+      message?: string;
+    };
+  }>('/api/test-connection', {
+    method: 'POST',
+    data: params,
+  });
+}
+
+/**
  * POST /api/tables/schema
  */
 export async function getTableSchema(params: {

@@ -2858,9 +2858,11 @@ const JobList: React.FC = () => {
 
     // 显示成功消息
     if (tablesToApply.length > 1) {
-      message.success(`已为 ${tablesToApply.length} 个表添加查询字段: ${tablesToApply.join(', ')}`);
+      message.success(
+        `Query fields added to ${tablesToApply.length} tables: ${tablesToApply.join(', ')}`,
+      );
     } else {
-      message.success(`已为表 ${tablesToApply[0]} 添加查询字段`);
+      message.success(`Query fields added to table ${tablesToApply[0]}`);
     }
 
     // 重置输入

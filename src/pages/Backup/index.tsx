@@ -3081,31 +3081,43 @@ const JobList: React.FC = () => {
                 'Select database type'
               }
               onChange={(value) => {
-                // 根据数据库类型设置默认端口
+                // Set default port based on database type
                 const portMap: Record<string, string> = {
                   mongodb: '27017',
                   mysql: '3306',
                 };
 
-                // 如果formRef存在，更新端口字段
+                // Set default fileType based on database type
+                const fileTypeMap: Record<string, 'json' | 'bson' | 'csv' | 'sql'> = {
+                  mongodb: 'json',
+                  mysql: 'csv',
+                };
+
+                // Update port field if formRef exists
                 if (formRef.current) {
                   const currentFormData = formRef.current.getFieldsValue();
-                  // 检查是否已经有用户输入的端口值
+                  // Check if port is already set by user
                   const currentPort = currentFormData.basic?.port;
 
-                  // 只有当端口未设置或为默认端口之一时才更新
+                  // Only update if port is not set or is one of the default ports
                   if (!currentPort || Object.values(portMap).includes(currentPort)) {
-                    // 在下一个渲染周期设置表单值
+                    // Set form value in next render cycle
                     setTimeout(() => {
                       formRef.current?.setFieldValue(['basic', 'port'], portMap[value] || '');
+                      // Also set the default fileType based on database type
+                      formRef.current?.setFieldValue(
+                        ['basic', 'fileType'],
+                        fileTypeMap[value] || 'json',
+                      );
                     }, 0);
                   }
                 }
 
-                // 更新jobFormData
+                // Update jobFormData
                 setJobFormData((prev) => ({
                   ...prev,
                   sourceType: value,
+                  fileType: fileTypeMap[value] || 'json', // Update fileType based on sourceType
                 }));
               }}
             >
@@ -3138,7 +3150,7 @@ const JobList: React.FC = () => {
                   password: '',
                   database: '',
                   cronExpression: '0 2 * * *',
-                  fileType: 'json',
+                  fileType: jobFormData.sourceType === 'mysql' ? 'csv' : 'json',
                   compressionType: 'zip',
                 }
           }
@@ -3231,9 +3243,30 @@ const JobList: React.FC = () => {
               return prevValues?.sourceType?.sourceType !== currentValues?.sourceType?.sourceType;
             }}
           >
-            {({ getFieldValue }) => {
+            {({ getFieldValue, setFieldsValue }) => {
               const currentSourceType =
                 getFieldValue(['sourceType', 'sourceType']) || jobFormData.sourceType || 'mongodb';
+              const currentFileType = getFieldValue('fileType');
+
+              // Check if current fileType is compatible with sourceType
+              const mysqlFormats = ['csv', 'sql'];
+              const mongodbFormats = ['json', 'bson'];
+
+              // Auto-correct incompatible fileType
+              if (currentSourceType === 'mysql' && !mysqlFormats.includes(currentFileType)) {
+                setTimeout(() => {
+                  setFieldsValue({ fileType: 'csv' });
+                  setJobFormData((prev) => ({ ...prev, fileType: 'csv' }));
+                }, 0);
+              } else if (
+                currentSourceType === 'mongodb' &&
+                !mongodbFormats.includes(currentFileType)
+              ) {
+                setTimeout(() => {
+                  setFieldsValue({ fileType: 'json' });
+                  setJobFormData((prev) => ({ ...prev, fileType: 'json' }));
+                }, 0);
+              }
 
               return (
                 <Form.Item

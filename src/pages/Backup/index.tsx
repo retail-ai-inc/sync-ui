@@ -86,11 +86,11 @@ interface BackupJob {
   };
   nextExecution: string;
   status: JobStatus;
-  fileType: 'json' | 'bson' | 'csv';
+  fileType: 'json' | 'bson' | 'csv' | 'sql';
   compressionType: 'zip' | 'gzip'; // New: compression format
   backupType: 'full' | 'incremental'; // New: backup type
   query?: string; // New: query conditions for incremental backup, JSON string format
-  sourceType?: 'mongodb' | 'mysql' | 'postgresql'; // New: data source type
+  sourceType?: 'mongodb' | 'mysql'; // New: data source type
   // New: regular expression pattern support
   tableSelectionMode?: 'fixed' | 'regex'; // Table selection mode
   regexPattern?: string; // Regular expression pattern
@@ -118,11 +118,11 @@ interface JobFormData {
   fileNamePattern: string; // Changed to filename regular expression
   retention?: number; // New: file retention days
   cronExpression: string;
-  fileType: 'json' | 'bson' | 'csv';
+  fileType: 'json' | 'bson' | 'csv' | 'sql';
   compressionType: 'zip' | 'gzip'; // New: compression format
   backupType: 'full' | 'incremental'; // New: backup type
   query: string; // New: query conditions, JSON format string
-  sourceType?: 'mongodb' | 'mysql' | 'postgresql'; // New: data source type
+  sourceType?: 'mongodb' | 'mysql'; // New: data source type
 
   // New: regular expression pattern support
   tableSelectionMode: 'fixed' | 'regex'; // Table selection mode
@@ -542,11 +542,11 @@ const JobList: React.FC = () => {
               : undefined,
             nextExecution: item.nextBackupTime || '',
             status: (item.status as JobStatus) || 'disabled',
-            fileType: (item.format as 'json' | 'bson' | 'csv') || 'json',
+            fileType: (item.format as 'json' | 'bson' | 'csv' | 'sql') || 'json',
             compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // Handle compression type
             backupType: (item.backupType as 'full' | 'incremental') || 'full', // Handle backup type
             query: item.query || '{}', // Handle query conditions
-            sourceType: item.sourceType as 'mongodb' | 'mysql' | 'postgresql', // Use API returned source type directly
+            sourceType: item.sourceType as 'mongodb' | 'mysql', // Use API returned source type directly
             tableSelectionMode: (item.tableSelectionMode as 'fixed' | 'regex') || 'fixed', // Add table selection mode
             regexPattern: item.regexPattern || '', // Add regular expression pattern
             createdAt: item.lastUpdateTime || '',
@@ -2336,11 +2336,11 @@ const JobList: React.FC = () => {
               : undefined,
             nextExecution: item.nextBackupTime || '',
             status: (item.status as JobStatus) || 'disabled',
-            fileType: (item.format as 'json' | 'bson' | 'csv') || 'json',
+            fileType: (item.format as 'json' | 'bson' | 'csv' | 'sql') || 'json',
             compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // Handle compression type
             backupType: (item.backupType as 'full' | 'incremental') || 'full', // Handle backup type
             query: item.query || '{}', // Handle query conditions
-            sourceType: item.sourceType as 'mongodb' | 'mysql' | 'postgresql', // Use API returned source type directly
+            sourceType: item.sourceType as 'mongodb' | 'mysql', // Use API returned source type directly
             tableSelectionMode: (item.tableSelectionMode as 'fixed' | 'regex') || 'fixed', // Add table selection mode
             regexPattern: item.regexPattern || '', // Add regular expression pattern
             createdAt: item.lastUpdateTime || '',
@@ -2612,9 +2612,6 @@ const JobList: React.FC = () => {
           if (basicValues.port === '3306') {
             sourceTypeValue = 'mysql';
             console.log('根据端口3306推断为MySQL');
-          } else if (basicValues.port === '5432') {
-            sourceTypeValue = 'postgresql';
-            console.log('根据端口5432推断为PostgreSQL');
           } else if (basicValues.port === '27017') {
             sourceTypeValue = 'mongodb';
             console.log('根据端口27017推断为MongoDB');
@@ -3088,7 +3085,6 @@ const JobList: React.FC = () => {
                 const portMap: Record<string, string> = {
                   mongodb: '27017',
                   mysql: '3306',
-                  postgresql: '5432',
                 };
 
                 // 如果formRef存在，更新端口字段
@@ -3115,7 +3111,6 @@ const JobList: React.FC = () => {
             >
               <Option value="mongodb">MongoDB</Option>
               <Option value="mysql">MySQL</Option>
-              <Option value="postgresql">PostgreSQL</Option>
             </Select>
           </Form.Item>
         </StepsForm.StepForm>
@@ -3231,21 +3226,48 @@ const JobList: React.FC = () => {
           </Form.Item>
 
           <Form.Item
-            name="fileType"
-            label={intl.formatMessage({ id: 'pages.backup.form.fileType' })}
-            rules={[
-              {
-                required: true,
-                message: intl.formatMessage({ id: 'pages.backup.form.fileType.required' }),
-              },
-            ]}
+            noStyle
+            shouldUpdate={(prevValues, currentValues) => {
+              return prevValues?.sourceType?.sourceType !== currentValues?.sourceType?.sourceType;
+            }}
           >
-            <Select placeholder={intl.formatMessage({ id: 'pages.backup.form.fileType.required' })}>
-              <Option value="json">JSON</Option>
-              <Option value="bson">BSON</Option>
-              <Option value="csv">CSV</Option>
-              <Option value="csv">SQL</Option>
-            </Select>
+            {({ getFieldValue }) => {
+              const currentSourceType =
+                getFieldValue(['sourceType', 'sourceType']) || jobFormData.sourceType || 'mongodb';
+
+              return (
+                <Form.Item
+                  name="fileType"
+                  label={intl.formatMessage({ id: 'pages.backup.form.fileType' })}
+                  rules={[
+                    {
+                      required: true,
+                      message: intl.formatMessage({ id: 'pages.backup.form.fileType.required' }),
+                    },
+                  ]}
+                >
+                  <Select
+                    placeholder={intl.formatMessage({ id: 'pages.backup.form.fileType.required' })}
+                    onChange={(value) => {
+                      // Update jobFormData when fileType changes
+                      setJobFormData((prev) => ({ ...prev, fileType: value as any }));
+                    }}
+                  >
+                    {currentSourceType === 'mysql' ? (
+                      <>
+                        <Option value="csv">CSV</Option>
+                        <Option value="sql">SQL</Option>
+                      </>
+                    ) : (
+                      <>
+                        <Option value="json">JSON</Option>
+                        <Option value="bson">BSON</Option>
+                      </>
+                    )}
+                  </Select>
+                </Form.Item>
+              );
+            }}
           </Form.Item>
 
           <Form.Item
@@ -3783,11 +3805,11 @@ const JobList: React.FC = () => {
                             if (jobFormData.tableSelectionMode === 'regex') {
                               // 模拟字段数据，实际应用中这里会调用API
                               const mockFields = [
-                                { key: 'id', title: 'id', type: 'string' },
-                                { key: 'name', title: 'name', type: 'string' },
-                                { key: 'email', title: 'email', type: 'string' },
-                                { key: 'created_at', title: 'created_at', type: 'date' },
-                                { key: 'updated_at', title: 'updated_at', type: 'date' },
+                                'id',
+                                'name',
+                                'email',
+                                'created_at',
+                                'updated_at',
                               ];
                               setTableFields((prev) => ({
                                 ...prev,

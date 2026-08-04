@@ -87,7 +87,7 @@ interface BackupJob {
   nextExecution: string;
   status: JobStatus;
   fileType: 'json' | 'bson' | 'csv' | 'sql';
-  compressionType: 'zip' | 'gzip'; // New: compression format
+  compressionType: 'zip' | 'gzip' | 'none'; // New: compression format
   backupType: 'full' | 'incremental'; // New: backup type
   query?: string; // New: query conditions for incremental backup, JSON string format
   sourceType?: 'mongodb' | 'mysql'; // New: data source type
@@ -119,7 +119,7 @@ interface JobFormData {
   retention?: number; // New: file retention days
   cronExpression: string;
   fileType: 'json' | 'bson' | 'csv' | 'sql';
-  compressionType: 'zip' | 'gzip'; // New: compression format
+  compressionType: 'zip' | 'gzip' | 'none'; // New: compression format
   backupType: 'full' | 'incremental'; // New: backup type
   query: string; // New: query conditions, JSON format string
   sourceType?: 'mongodb' | 'mysql'; // New: data source type
@@ -545,7 +545,7 @@ const JobList: React.FC = () => {
             nextExecution: item.nextBackupTime || '',
             status: (item.status as JobStatus) || 'disabled',
             fileType: (item.format as 'json' | 'bson' | 'csv' | 'sql') || 'json',
-            compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // Handle compression type
+            compressionType: (item.compressionType as 'zip' | 'gzip' | 'none') || 'zip', // Handle compression type
             backupType: (item.backupType as 'full' | 'incremental') || 'full', // Handle backup type
             query: item.query || '{}', // Handle query conditions
             sourceType: item.sourceType as 'mongodb' | 'mysql', // Use API returned source type directly
@@ -2335,7 +2335,7 @@ const JobList: React.FC = () => {
             nextExecution: item.nextBackupTime || '',
             status: (item.status as JobStatus) || 'disabled',
             fileType: (item.format as 'json' | 'bson' | 'csv' | 'sql') || 'json',
-            compressionType: (item.compressionType as 'zip' | 'gzip') || 'zip', // Handle compression type
+            compressionType: (item.compressionType as 'zip' | 'gzip' | 'none') || 'zip', // Handle compression type
             backupType: (item.backupType as 'full' | 'incremental') || 'full', // Handle backup type
             query: item.query || '{}', // Handle query conditions
             sourceType: item.sourceType as 'mongodb' | 'mysql', // Use API returned source type directly
@@ -3314,6 +3314,7 @@ const JobList: React.FC = () => {
             <Select placeholder="Select compression type" defaultValue="zip">
               <Option value="zip">ZIP</Option>
               <Option value="gzip">GZIP</Option>
+              <Option value="none">None (uncompressed)</Option>
             </Select>
           </Form.Item>
 

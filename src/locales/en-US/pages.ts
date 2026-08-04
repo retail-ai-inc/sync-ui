@@ -356,11 +356,11 @@ export default {
     'Redis data source does not support SQL operations, please use Redis commands',
   'pages.sync.searchTables': 'Search tables',
 
-  // Data Backup Management
-  'pages.backup.title': 'Data Backup Management',
-  'pages.backup.subtitle': 'Configure and manage Data backups to Google Cloud Storage',
-  'pages.backup.jobList.title': 'Data Backup Task Management',
-  'pages.backup.jobList.createButton': 'Create Backup Task',
+  // Backup Workflow Management
+  'pages.backup.title': 'Backup Workflow Management',
+  'pages.backup.subtitle': 'Configure and manage Backup Workflows to Google Cloud Storage',
+  'pages.backup.jobList.title': 'Backup Workflow Management',
+  'pages.backup.jobList.createButton': 'Create Backup Workflow',
   'pages.backup.jobList.name': 'Name',
   'pages.backup.jobList.lastExecStatus': 'Last Execution Status',
   'pages.backup.jobList.status': 'Status',
@@ -387,23 +387,23 @@ export default {
   'pages.backup.tooltip.edit': 'Edit',
   'pages.backup.tooltip.delete': 'Delete',
 
-  'pages.backup.deleteConfirm.title': 'Are you sure you want to delete this backup task?',
+  'pages.backup.deleteConfirm.title': 'Are you sure you want to delete this backup workflow?',
   'pages.backup.deleteConfirm.description': 'This action cannot be undone.',
-  'pages.backup.messages.taskDeleted': 'Backup task deleted',
-  'pages.backup.messages.taskEnabled': 'Backup task enabled',
-  'pages.backup.messages.taskPaused': 'Backup task paused',
-  'pages.backup.messages.taskRunning': 'Backup task started running',
-  'pages.backup.messages.taskCompleted': 'Backup task completed',
+  'pages.backup.messages.taskDeleted': 'Backup Workflow deleted',
+  'pages.backup.messages.taskEnabled': 'Backup Workflow enabled',
+  'pages.backup.messages.taskPaused': 'Backup Workflow paused',
+  'pages.backup.messages.taskRunning': 'Backup Workflow started running',
+  'pages.backup.messages.taskCompleted': 'Backup Workflow completed',
   'pages.backup.messages.taskFailed': 'Failed to run task',
-  'pages.backup.messages.taskTimeout': 'Backup task timeout',
+  'pages.backup.messages.taskTimeout': 'Backup Workflow timeout',
   'pages.backup.messages.taskStatusFailed': 'Failed to get task status',
-  'pages.backup.messages.taskCreated': 'Backup task created',
-  'pages.backup.messages.taskUpdated': 'Backup task updated',
-  'pages.backup.messages.noGcsPath': 'GCS path not found for this backup task',
+  'pages.backup.messages.taskCreated': 'Backup Workflow created',
+  'pages.backup.messages.taskUpdated': 'Backup Workflow updated',
+  'pages.backup.messages.noGcsPath': 'GCS path not found for this backup workflow',
   'pages.backup.messages.invalidGcsPath': 'Invalid GCS path format',
 
-  'pages.backup.modal.createTitle': 'Create Backup Task',
-  'pages.backup.modal.editTitle': 'Edit Backup Task',
+  'pages.backup.modal.createTitle': 'Create Backup Workflow',
+  'pages.backup.modal.editTitle': 'Edit Backup Workflow',
   'pages.backup.modal.update': 'Update',
   'pages.backup.modal.create': 'Create',
   'pages.backup.modal.cancel': 'Cancel',
@@ -413,8 +413,8 @@ export default {
   'pages.backup.tabs.destination': 'Target Location',
   'pages.backup.tabs.dataSelectionAndDestination': 'Data Selection & Target Location',
 
-  'pages.backup.form.name': 'Task Name',
-  'pages.backup.form.name.required': 'Please enter task name',
+  'pages.backup.form.name': 'Backup Workflow Name',
+  'pages.backup.form.name.required': 'Please enter backup workflow Name',
   'pages.backup.form.name.placeholder': 'e.g., users-daily-backup',
   'pages.backup.form.dbUrl': 'Database URL',
   'pages.backup.form.dbUrl.required': 'Please enter database URL',
@@ -481,7 +481,7 @@ export default {
 
   'pages.backup.jobHistory.title': 'Backup History',
   'pages.backup.jobHistory.subtitle': 'View all backup records for a specific task',
-  'pages.backup.jobHistory.backButton': 'Back to Backup Tasks',
+  'pages.backup.jobHistory.backButton': 'Back to Backup Workflows',
   'pages.backup.jobHistory.jobDetails': 'Job Details',
   'pages.backup.jobHistory.statistics': 'Statistics',
   'pages.backup.jobHistory.totalBackups': 'Total Backups',
@@ -527,8 +527,8 @@ export default {
   'pages.backup.jobList.search.reset': 'Reset',
   'pages.backup.jobList.refresh': 'Refresh',
   'pages.backup.jobList.columns': 'Columns',
-  'pages.backup.jobList.addTask': 'Add new backup task',
-  // End of Data Backup Management
+  'pages.backup.jobList.addTask': 'Add new backup workflow',
+  // End of Backup Workflow Management
 
   // StepsForm related internationalization
   'pages.backup.form.testConnection': 'Test Connection',
@@ -554,7 +554,7 @@ export default {
   'pages.backup.messages.pleaseCompleteDBInfo': 'Please complete database connection information',
   'pages.backup.messages.connectionRequiredToProceed':
     'Please test connection successfully before proceeding',
-  'pages.backup.messages.notFound': 'Backup task not found',
+  'pages.backup.messages.notFound': 'Backup Workflow not found',
 
   // Data source type related
   'pages.backup.form.sourceType': 'Source Type',
@@ -574,16 +574,16 @@ export default {
   // Confirmation dialogs
   'pages.backup.confirm.deleteTitle': 'Confirm Deletion',
   'pages.backup.confirm.deleteContent':
-    'Are you sure you want to delete this backup task? This action cannot be undone.',
-  'pages.backup.confirm.enableTitle': 'Enable Backup Task',
+    'Are you sure you want to delete this backup workflow? This action cannot be undone.',
+  'pages.backup.confirm.enableTitle': 'Enable Backup Workflow',
   'pages.backup.confirm.enableContent':
-    'Are you sure you want to enable this backup task? It will start running according to its schedule.',
-  'pages.backup.confirm.pauseTitle': 'Pause Backup Task',
+    'Are you sure you want to enable this backup workflow? It will start running according to its schedule.',
+  'pages.backup.confirm.pauseTitle': 'Pause Backup Workflow',
   'pages.backup.confirm.pauseContent':
-    'Are you sure you want to pause this backup task? It will stop running until you enable it again.',
+    'Are you sure you want to pause this backup workflow? It will stop running until you enable it again.',
   'pages.backup.confirm.runNowTitle': 'Run Backup Now',
   'pages.backup.confirm.runNowContent':
-    'Are you sure you want to run this backup task immediately? This will start the backup process right now.',
+    'Are you sure you want to run this backup workflow immediately? This will start the backup process right now.',
   'pages.backup.confirm.ok': 'OK',
   'pages.backup.confirm.cancel': 'Cancel',
 

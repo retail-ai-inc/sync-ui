@@ -201,7 +201,9 @@ const JobList: React.FC = () => {
   const [loading, setLoading] = useState<boolean>(false);
   const [jobModalVisible, setJobModalVisible] = useState<boolean>(false);
   const [editingJobId, setEditingJobId] = useState<string | null>(null);
-  const [tableFields, setTableFields] = useState<{ [table: string]: string[] }>({});
+  const [tableFields, setTableFields] = useState<{
+    [table: string]: { name: string; type: string }[];
+  }>({});
   const [selectedTables, setSelectedTables] = useState<string[]>([]);
   const [jobFormData, setJobFormData] = useState<JobFormData>({
     name: '',
@@ -585,7 +587,7 @@ const JobList: React.FC = () => {
         if (mappedData.length > 0) {
           console.log('Field mapping result example:', mappedData[0].database.fields || {});
         } else {
-          console.log('No backup tasks found');
+          console.log('No backup workflows found');
         }
       } else {
         // 只有在API明确返回错误时才显示错误消息
@@ -654,7 +656,10 @@ const JobList: React.FC = () => {
 
         if (response.success && response.data.fields) {
           // 转换API返回的数据格式为组件需要的格式，与AddSync.tsx保持一致
-          const fieldData = response.data.fields.map((field: any) => field.name);
+          const fieldData = response.data.fields.map((field: any) => ({
+            name: field.name,
+            type: field.type,
+          }));
 
           // 更新表字段状态
           setTableFields((prev) => ({
@@ -668,13 +673,13 @@ const JobList: React.FC = () => {
 
           // 使用模拟数据
           const mockFields = [
-            '_id',
-            'name',
-            'description',
-            'created_at',
-            'updated_at',
-            'field1',
-            'field2',
+            { name: '_id', type: 'ObjectId' },
+            { name: 'name', type: 'String' },
+            { name: 'description', type: 'String' },
+            { name: 'created_at', type: 'Date' },
+            { name: 'updated_at', type: 'Date' },
+            { name: 'field1', type: 'String' },
+            { name: 'field2', type: 'String' },
           ];
 
           // 更新表字段状态
@@ -690,13 +695,13 @@ const JobList: React.FC = () => {
 
         // 使用模拟数据
         const mockFields = [
-          '_id',
-          'name',
-          'description',
-          'created_at',
-          'updated_at',
-          'field1',
-          'field2',
+          { name: '_id', type: 'ObjectId' },
+          { name: 'name', type: 'String' },
+          { name: 'description', type: 'String' },
+          { name: 'created_at', type: 'Date' },
+          { name: 'updated_at', type: 'Date' },
+          { name: 'field1', type: 'String' },
+          { name: 'field2', type: 'String' },
         ];
 
         // 更新表字段状态
@@ -752,7 +757,7 @@ const JobList: React.FC = () => {
       const fieldsResults = await Promise.all(fieldsPromises);
 
       // 更新表字段状态
-      const newTableFields: { [table: string]: string[] } = {};
+      const newTableFields: { [table: string]: { name: string; type: string }[] } = {};
       fieldsResults.forEach((result) => {
         if (result.fields && result.fields.length > 0) {
           newTableFields[result.table] = result.fields;
@@ -818,17 +823,10 @@ const JobList: React.FC = () => {
       const isSelectAll = selectedFieldsForTable.includes('all');
 
       const fieldItems: FieldItem[] = tableFields[tableName].map((field) => ({
-        key: field,
-        name: field,
-        type:
-          field === '_id'
-            ? 'ObjectId'
-            : field.includes('_at')
-              ? 'Date'
-              : field.includes('price') || field.includes('amount')
-                ? 'Number'
-                : 'String',
-        selected: isSelectAll || selectedFieldsForTable.includes(field),
+        key: field.name,
+        name: field.name,
+        type: field.type, // 使用API返回的真实类型
+        selected: isSelectAll || selectedFieldsForTable.includes(field.name),
       }));
 
       setFieldDataSource(fieldItems);
@@ -842,7 +840,7 @@ const JobList: React.FC = () => {
     if (!currentTable) return;
 
     const selectedFields = selectedRowKeys as string[];
-    const allFields = tableFields[currentTable] || [];
+    const allFields = tableFields[currentTable]?.map((f) => f.name) || [];
 
     // 如果选择了所有字段，使用特殊标识符 "all"
     const isSelectAll = selectedFields.length === allFields.length && allFields.length > 0;
@@ -1427,7 +1425,7 @@ const JobList: React.FC = () => {
 
       // 检查必要的字段是否存在
       if (!requestData.name) {
-        message.error('Task name cannot be empty');
+        message.error('Backup Workflow cannot be empty');
         return false;
       }
 
@@ -1772,11 +1770,11 @@ const JobList: React.FC = () => {
                   setPollingTasks((prev) => new Map(prev).set(taskId, timer));
                 } else {
                   // 轮询超时
-                  console.warn('Backup task status polling timeout');
+                  console.warn('Backup Workflow status polling timeout');
                   updateJobStatus('failed', {
                     status: 'failed',
                     time: new Date().toISOString(),
-                    message: 'Backup task timeout',
+                    message: 'Backup Workflow timeout',
                   });
 
                   // 移除运行状态标记
@@ -1791,7 +1789,7 @@ const JobList: React.FC = () => {
 
                   message.error(
                     intl.formatMessage({ id: 'pages.backup.messages.taskTimeout' }) ||
-                      'Backup task timeout',
+                      'Backup Workflow timeout',
                   );
                 }
               } else {
@@ -1801,11 +1799,11 @@ const JobList: React.FC = () => {
                   setPollingTasks((prev) => new Map(prev).set(taskId, timer));
                 } else {
                   // 轮询超时
-                  console.warn('Backup task status polling timeout');
+                  console.warn('Backup Workflow status polling timeout');
                   updateJobStatus('failed', {
                     status: 'failed',
                     time: new Date().toISOString(),
-                    message: 'Backup task timeout',
+                    message: 'Backup Workflow timeout',
                   });
 
                   // 移除运行状态标记
@@ -1820,7 +1818,7 @@ const JobList: React.FC = () => {
 
                   message.error(
                     intl.formatMessage({ id: 'pages.backup.messages.taskTimeout' }) ||
-                      'Backup task timeout',
+                      'Backup Workflow timeout',
                   );
                 }
               }
@@ -3838,11 +3836,11 @@ const JobList: React.FC = () => {
                             if (jobFormData.tableSelectionMode === 'regex') {
                               // 模拟字段数据，实际应用中这里会调用API
                               const mockFields = [
-                                'id',
-                                'name',
-                                'email',
-                                'created_at',
-                                'updated_at',
+                                { name: 'id', type: 'String' },
+                                { name: 'name', type: 'String' },
+                                { name: 'email', type: 'String' },
+                                { name: 'created_at', type: 'Date' },
+                                { name: 'updated_at', type: 'Date' },
                               ];
                               setTableFields((prev) => ({
                                 ...prev,
@@ -4254,7 +4252,7 @@ const JobList: React.FC = () => {
                                   jobFormData.selectedFields[currentTable] || [];
                                 // 如果选择了所有字段，返回所有字段的key
                                 if (selectedFields.includes('all')) {
-                                  return tableFields[currentTable] || [];
+                                  return tableFields[currentTable]?.map((f) => f.name) || [];
                                 }
                                 return selectedFields;
                               })(),

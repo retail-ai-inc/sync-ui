@@ -58,7 +58,7 @@ export default {
   'menu.sync': 'Synchronization',
   'menu.settings': 'Settings',
   'menu.settings.authSettings': 'Authentication Settings',
-  'menu.backup': 'Data Backup',
+  'menu.backup': 'Backup Workflow',
   'menu.account.sqlDebug': 'SQL Debug Tool',
   // Add other missing translation keys as needed
 };

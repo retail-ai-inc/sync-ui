@@ -291,6 +291,9 @@ export default {
   'pages.sync.sourceConnAutoFailed': 'Source DB connection failed (auto load)',
   'pages.sync.targetConnAutoSuccess': 'Target DB connection successful (auto load)',
   'pages.sync.targetConnAutoFailed': 'Target DB connection failed (auto load)',
+  'pages.sync.wholeDatabaseLabel': 'Replicate the whole database',
+  'pages.sync.wholeDatabaseHelp':
+    'No table list. Every table in the database is replicated, and so is any table created later -- which picking tables one by one cannot do: a table added afterwards is simply never in the copy.',
   'pages.sync.availableTables': 'Available Tables',
   'pages.sync.selectedTables': 'Selected',
   'pages.sync.editConfig': 'Edit Data Sync Configuration',

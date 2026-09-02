@@ -282,6 +282,9 @@ export default {
   'pages.sync.sourceConnAutoFailed': 'Source DB connection failed (auto load)',
   'pages.sync.targetConnAutoSuccess': 'Target DB connection successful (auto load)',
   'pages.sync.targetConnAutoFailed': 'Target DB connection failed (auto load)',
+  'pages.sync.wholeDatabaseLabel': '同步整个数据库',
+  'pages.sync.wholeDatabaseHelp':
+    '不逐个勾选表。这个库现有的表全部复制，之后新建的表也会自动跟上——逐表勾选做不到最后这一点，业务加了一张表，它就永远不在副本里。',
   'pages.sync.availableTables': 'Available Tables',
   'pages.sync.selectedTables': 'Selected',
   'pages.sync.editConfig': 'Edit Data Sync Configuration',

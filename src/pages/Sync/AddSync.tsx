@@ -6,6 +6,7 @@ import {
   ProFormDependency,
 } from '@ant-design/pro-components';
 import {
+  Alert,
   Modal,
   message,
   Button,
@@ -144,6 +145,9 @@ interface TableSchemaComponentProps {
 
 const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
   const [targetKeys, setTargetKeys] = useState<string[]>([]);
+  // 整库同步：不列表，后端把"没有列出表"理解为"这个库的全部，含之后新建的表"。
+  // 逐表勾选做不到最后那一半：业务加了一张表，它就永远不在副本里。
+  const [wholeDatabase, setWholeDatabase] = useState<boolean>(false);
   const [selectedKeys, setSelectedKeys] = useState<string[]>([]);
   const [tableData, setTableData] = useState<{ key: string; title: string; description: string }[]>(
     [],
@@ -189,16 +193,21 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       if (firstMapping.tables && firstMapping.tables.length > 0) {
         const keys = firstMapping.tables.map((t) => t.sourceTable);
         setTargetKeys(keys);
+        setWholeDatabase(false);
 
         // 同时设置当前查询表为第一个表
         setCurrentQueryTable(keys[0]);
       } else {
+        // 存的是一个不带表的 mapping，也就是整库
         setTargetKeys([]);
         setCurrentQueryTable('');
+        setWholeDatabase(true);
       }
     } else {
       setTargetKeys([]);
       setCurrentQueryTable('');
+      // 新建任务默认逐表选择，改成整库是一个明确的动作
+      setWholeDatabase(false);
     }
   }, [record]);
 
@@ -445,47 +454,51 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
     });
 
     // 1. Construct mappings array first, incorporating per-table advanced settings
-    const mappings: MappingBlock[] = [
-      {
-        tables: (targetKeys || []).map((tableName) => {
-          const tableMapping: TableItem = {
-            sourceTable: tableName,
-            targetTable: tableName,
-            // Integrate advancedSettings from tableAdvancedSettings state
-            advancedSettings: {
-              syncIndexes: tableAdvancedSettings[tableName]?.syncIndexes ?? false,
-              ignoreDeleteOps: tableAdvancedSettings[tableName]?.ignoreDeleteOps ?? false,
-              uploadToGcs: tableAdvancedSettings[tableName]?.uploadToGcs ?? false,
-              gcsAddress: tableAdvancedSettings[tableName]?.gcsAddress ?? '',
-            },
-          };
+    // 整库：交一个不带 tables 的 mapping。后端据此复制整个库，
+    // 并且之后新建的表会自动跟上。
+    const mappings: MappingBlock[] = wholeDatabase
+      ? [{ tables: [] } as unknown as MappingBlock]
+      : [
+          {
+            tables: (targetKeys || []).map((tableName) => {
+              const tableMapping: TableItem = {
+                sourceTable: tableName,
+                targetTable: tableName,
+                // Integrate advancedSettings from tableAdvancedSettings state
+                advancedSettings: {
+                  syncIndexes: tableAdvancedSettings[tableName]?.syncIndexes ?? false,
+                  ignoreDeleteOps: tableAdvancedSettings[tableName]?.ignoreDeleteOps ?? false,
+                  uploadToGcs: tableAdvancedSettings[tableName]?.uploadToGcs ?? false,
+                  gcsAddress: tableAdvancedSettings[tableName]?.gcsAddress ?? '',
+                },
+              };
 
-          // Add fieldSecurity if enabled and configured
-          if (tablesSecurityOptions[tableName]) {
-            const fieldSecurity = Object.keys(tablesSecurityOptions[tableName])
-              .map((fieldName) => {
-                const options = tablesSecurityOptions[tableName][fieldName];
-                let securityType: 'encrypted' | 'masked' | null = null;
-                if (options.encrypt) securityType = 'encrypted';
-                else if (options.mask) securityType = 'masked';
-                if (securityType) return { field: fieldName, securityType };
-                return null;
-              })
-              .filter((item): item is FieldSecurityOption => item !== null);
-            if (fieldSecurity.length > 0) tableMapping.fieldSecurity = fieldSecurity;
-          }
+              // Add fieldSecurity if enabled and configured
+              if (tablesSecurityOptions[tableName]) {
+                const fieldSecurity = Object.keys(tablesSecurityOptions[tableName])
+                  .map((fieldName) => {
+                    const options = tablesSecurityOptions[tableName][fieldName];
+                    let securityType: 'encrypted' | 'masked' | null = null;
+                    if (options.encrypt) securityType = 'encrypted';
+                    else if (options.mask) securityType = 'masked';
+                    if (securityType) return { field: fieldName, securityType };
+                    return null;
+                  })
+                  .filter((item): item is FieldSecurityOption => item !== null);
+                if (fieldSecurity.length > 0) tableMapping.fieldSecurity = fieldSecurity;
+              }
 
-          // Add countQuery if there are conditions for this table
-          const tableConditions = conditions.filter((c) => c.table === tableName);
-          if (tableConditions.length > 0) {
-            tableMapping.countQuery = { enabled: true, conditions: tableConditions };
-          }
+              // Add countQuery if there are conditions for this table
+              const tableConditions = conditions.filter((c) => c.table === tableName);
+              if (tableConditions.length > 0) {
+                tableMapping.countQuery = { enabled: true, conditions: tableConditions };
+              }
 
-          return tableMapping;
-        }),
-        // Potentially: sourceDatabase, sourceSchema, targetDatabase, targetSchema
-      },
-    ];
+              return tableMapping;
+            }),
+            // Potentially: sourceDatabase, sourceSchema, targetDatabase, targetSchema
+          },
+        ];
 
     const dbType = values.sourceType;
 
@@ -1428,6 +1441,29 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       >
         <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>
           <div style={{ marginBottom: 16 }}>
+            <Alert
+              type={wholeDatabase ? 'info' : undefined}
+              style={{ marginBottom: 16 }}
+              message={
+                <Space>
+                  <Switch
+                    checked={wholeDatabase}
+                    onChange={(checked) => {
+                      setWholeDatabase(checked);
+                      if (checked) {
+                        setTargetKeys([]);
+                        setCurrentQueryTable('');
+                      }
+                    }}
+                  />
+                  <span>{intl.formatMessage({ id: 'pages.sync.wholeDatabaseLabel' })}</span>
+                </Space>
+              }
+              description={intl.formatMessage({ id: 'pages.sync.wholeDatabaseHelp' })}
+            />
+          </div>
+
+          <div style={{ marginBottom: 16, display: wholeDatabase ? 'none' : undefined }}>
             <Row gutter={[0, 16]}>
               <Col span={24}>
                 <Transfer
@@ -1453,7 +1489,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
 
           {/* 全局设置区域 - 删除整个区域 */}
 
-          {targetKeys.length > 0 && (
+          {!wholeDatabase && targetKeys.length > 0 && (
             <div
               style={{
                 marginTop: 16,

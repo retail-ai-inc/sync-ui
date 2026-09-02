@@ -9,6 +9,7 @@ import {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   uploadOAuthConfig,
 } from '@/services/ant-design-pro/oauth';
+import { authFetch } from '@/utils/authFetch';
 
 const { Text } = Typography;
 
@@ -165,7 +166,7 @@ const AuthSettings: React.FC = () => {
             const requestBody = JSON.stringify(oauthConfigData);
             console.log('请求体JSON字符串:', requestBody);
 
-            const response = await fetch(`/api/oauth/google/config?provider=google`, {
+            const response = await authFetch(`/api/oauth/google/config?provider=google`, {
               method: 'PUT',
               headers: headers,
               body: requestBody,

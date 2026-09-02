@@ -40,6 +40,7 @@ import type { FormInstance } from 'antd';
 import type { Key } from 'antd/es/table/interface';
 import { addSyncTask, updateSync, getTableSchema } from '@/services/ant-design-pro/sync';
 import { useIntl } from '@umijs/max';
+import { authFetch } from '@/utils/authFetch';
 
 interface SyncConn {
   host?: string;
@@ -401,7 +402,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
           database: globalSourceConn.database,
         };
 
-        fetch('/api/test-connection', {
+        authFetch('/api/test-connection', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify(payload),
@@ -621,7 +622,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       database: sourceConn.database,
     };
     try {
-      const res = await fetch('/api/test-connection', {
+      const res = await authFetch('/api/test-connection', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -670,7 +671,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       database: targetConn.database,
     };
     try {
-      const res = await fetch('/api/test-connection', {
+      const res = await authFetch('/api/test-connection', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -730,7 +731,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
     };
 
     try {
-      const res = await fetch('/api/test-connection', {
+      const res = await authFetch('/api/test-connection', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -785,7 +786,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
     };
 
     try {
-      const res = await fetch('/api/test-connection', {
+      const res = await authFetch('/api/test-connection', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),

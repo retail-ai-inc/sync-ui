@@ -52,6 +52,7 @@ import type { FormInstance } from 'antd';
 import type { Key } from 'antd/es/table/interface';
 import { testConnection } from '@/services/ant-design-pro/sync';
 import './index.less';
+import { authFetch } from '@/utils/authFetch';
 
 const { Option } = Select;
 
@@ -161,7 +162,7 @@ const getTableSchema = async (params: {
   tableName: string;
 }) => {
   try {
-    const response = await fetch('/api/tables/schema', {
+    const response = await authFetch('/api/tables/schema', {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -479,7 +480,7 @@ const JobList: React.FC = () => {
     setLoading(true);
     try {
       // 调用真实API
-      const response = await fetch('/api/backup', {
+      const response = await authFetch('/api/backup', {
         method: 'GET',
       });
 
@@ -1445,7 +1446,7 @@ const JobList: React.FC = () => {
         // 更新现有任务
         setLoading(true);
         try {
-          const response = await fetch(`/api/backup/${editingJobId}`, {
+          const response = await authFetch(`/api/backup/${editingJobId}`, {
             method: 'PUT',
             headers: {
               'Content-Type': 'application/json',
@@ -1480,7 +1481,7 @@ const JobList: React.FC = () => {
         // 创建新任务
         setLoading(true);
         try {
-          const response = await fetch('/api/backup', {
+          const response = await authFetch('/api/backup', {
             method: 'POST',
             headers: {
               'Content-Type': 'application/json',
@@ -1523,7 +1524,7 @@ const JobList: React.FC = () => {
   const handleDeleteJob = async (jobId: string) => {
     try {
       // 调用真实API
-      const response = await fetch(`/api/backup/${jobId}`, {
+      const response = await authFetch(`/api/backup/${jobId}`, {
         method: 'DELETE',
       });
 
@@ -1554,7 +1555,7 @@ const JobList: React.FC = () => {
       const endpoint = currentStatus === 'enabled' ? 'pause' : 'resume';
 
       // 调用真实API
-      const response = await fetch(`/api/backup/${jobId}/${endpoint}`, {
+      const response = await authFetch(`/api/backup/${jobId}/${endpoint}`, {
         method: 'PUT',
       });
 
@@ -1676,7 +1677,7 @@ const JobList: React.FC = () => {
 
     try {
       // 调用异步执行API
-      const response = await fetch(`/api/backup/execute/${jobId}`, {
+      const response = await authFetch(`/api/backup/execute/${jobId}`, {
         method: 'POST',
       });
 
@@ -1706,7 +1707,7 @@ const JobList: React.FC = () => {
 
           const poll = async () => {
             try {
-              const statusResponse = await fetch(`/api/backup/status/${taskId}`, {
+              const statusResponse = await authFetch(`/api/backup/status/${taskId}`, {
                 method: 'GET',
               });
 
@@ -2269,7 +2270,7 @@ const JobList: React.FC = () => {
     setLoading(true);
     try {
       // 调用真实API
-      const response = await fetch('/api/backup', {
+      const response = await authFetch('/api/backup', {
         method: 'GET',
       });
 

@@ -67,6 +67,23 @@ export const errorConfig: RequestConfig = {
       }
 
       if (opts?.skipErrorHandler) throw error;
+
+      // 401 表示手里的 token 不再有效，而不是这次请求出了问题。
+      // 后端的 token 用进程内的密钥签名，所以未设置 SYNC_TOKEN_SECRET 时
+      // 每次重启都会让已发出的 token 全部失效。原来这里只弹一个
+      // "Response status:401"：token 不会被清掉，也不会跳转登录，
+      // 用户停在一个永远加载不出来的页面上。
+      if (error.response?.status === 401) {
+        localStorage.removeItem('accessToken');
+        localStorage.removeItem('tokenType');
+        const { pathname, search } = window.location;
+        if (pathname !== '/user/login') {
+          message.error('Session expired, please sign in again.');
+          window.location.href = `/user/login?redirect=${encodeURIComponent(pathname + search)}`;
+        }
+        return;
+      }
+
       // 我们的错误处理器
       if (error.response) {
         // Axios 的错误

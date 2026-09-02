@@ -156,6 +156,9 @@ export async function getTableSchema(params: {
     database: string;
   };
   tableName: string;
+  // 编辑既有任务时带上，让后端把表单里的掩码解析成该任务存的密码
+  taskId?: string;
+  role?: string;
 }) {
   return request('/api/tables/schema', {
     method: 'POST',

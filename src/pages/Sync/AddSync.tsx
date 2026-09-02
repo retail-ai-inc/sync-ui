@@ -318,6 +318,8 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
             database: sourceConn.database,
           },
           tableName,
+          taskId: record?.id ? String(record.id) : '',
+          role: 'source',
         });
 
         if (response.success && response.data.fields) {
@@ -620,6 +622,11 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       user: sourceConn.user || '',
       password: sourceConn.password || '',
       database: sourceConn.database,
+      // The form is filled from a list that masks passwords, so an untouched
+      // field carries the mask. These let the server resolve it to what the
+      // task stores, the way saving an untouched field already does.
+      taskId: record?.id ? String(record.id) : '',
+      role: 'source',
     };
     try {
       const res = await authFetch('/api/test-connection', {
@@ -669,6 +676,8 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       user: targetConn.user || '',
       password: targetConn.password || '',
       database: targetConn.database,
+      taskId: record?.id ? String(record.id) : '',
+      role: 'target',
     };
     try {
       const res = await authFetch('/api/test-connection', {
@@ -728,6 +737,11 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       user: sourceConn.user || '',
       password: sourceConn.password || '',
       database: sourceConn.database,
+      // The form is filled from a list that masks passwords, so an untouched
+      // field carries the mask. These let the server resolve it to what the
+      // task stores, the way saving an untouched field already does.
+      taskId: record?.id ? String(record.id) : '',
+      role: 'source',
     };
 
     try {
@@ -783,6 +797,8 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       user: targetConn.user || '',
       password: targetConn.password || '',
       database: targetConn.database,
+      taskId: record?.id ? String(record.id) : '',
+      role: 'target',
     };
 
     try {

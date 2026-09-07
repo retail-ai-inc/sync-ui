@@ -23,7 +23,6 @@ export default [
       { component: './404' },
     ],
   },
-  { path: '/dashboard', name: 'dashboard', icon: 'dashboard', component: './Dashboard' },
   {
     name: 'sync',
     icon: 'sync',
@@ -42,7 +41,9 @@ export default [
     path: '/backup',
     component: './Backup',
   },
-  { path: '/', redirect: '/dashboard' },
+  // The overview page it used to land on was the one Grafana now carries; the
+  // task list is what somebody opening this actually works in.
+  { path: '/', redirect: '/Sync' },
   {
     path: '/auth/google/callback',
     component: './User/GoogleCallback',
@@ -63,6 +64,11 @@ export default [
         path: '/settings/auth',
         name: 'authSettings',
         component: './Settings/AuthSettings',
+      },
+      {
+        path: '/settings/replication',
+        name: 'replicationSettings',
+        component: './Settings/ReplicationSettings',
       },
       // 可以在此添加更多设置子页面
     ],

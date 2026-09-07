@@ -7,10 +7,6 @@ export default {
   'menu.login': 'Login',
   'menu.register': 'Register',
   'menu.register-result': 'Register Result',
-  'menu.dashboard': 'Dashboard',
-  'menu.dashboard.analysis': 'Analysis',
-  'menu.dashboard.monitor': 'Monitor',
-  'menu.dashboard.workplace': 'Workplace',
   'menu.exception.403': '403',
   'menu.exception.404': '404',
   'menu.exception.500': '500',
@@ -58,6 +54,7 @@ export default {
   'menu.sync': 'Synchronization',
   'menu.settings': 'Settings',
   'menu.settings.authSettings': 'Authentication Settings',
+  'menu.settings.replicationSettings': 'Replication Settings',
   'menu.backup': 'Backup Workflow',
   'menu.account.sqlDebug': 'SQL Debug Tool',
   // Add other missing translation keys as needed

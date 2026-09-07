@@ -15,6 +15,12 @@ export interface ReplicationSettings {
   batchMaxEvents: number;
   batchMaxBytes: number;
   mongoNoTransaction: boolean;
+  queueMaxEvents: number;
+  queueMaxBytes: number;
+  snapshotQueueMaxEvents: number;
+  flushIntervalMs: number;
+  copyBatchRows: number;
+  mongoStreamAwaitMs: number;
 }
 
 export interface ReplicationSettingsResponse {

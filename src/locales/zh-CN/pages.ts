@@ -240,37 +240,6 @@ export default {
   'pages.sync.securityEnabled': 'Enabled',
   'pages.sync.securityDisabled': 'Disabled',
 
-  'pages.sqlDebug.title': 'SQL Debug Tool',
-  'pages.sqlDebug.selectTask': 'Select Sync Task',
-  'pages.sqlDebug.templates': 'Templates',
-  'pages.sqlDebug.select': 'Query',
-  'pages.sqlDebug.insert': 'Insert',
-  'pages.sqlDebug.update': 'Update',
-  'pages.sqlDebug.delete': 'Delete',
-  'pages.sqlDebug.executeSource': 'Execute in Source',
-  'pages.sqlDebug.executeTarget': 'Execute in Target',
-  'pages.sqlDebug.executeBoth': 'Execute in Both',
-  'pages.sqlDebug.sourceResult': 'Source DB Result',
-  'pages.sqlDebug.targetResult': 'Target DB Result',
-  'pages.sqlDebug.noResult': 'No data yet',
-  'pages.sqlDebug.refresh': 'Refresh',
-  'pages.sqlDebug.loadTasksFailed': 'Failed to load sync tasks',
-  'pages.sqlDebug.selectTaskFirst': 'Please select a sync task first',
-  'pages.sqlDebug.enterSqlFirst': 'Please enter SQL first',
-  'pages.sqlDebug.sourceQuerySuccess': 'Source query successful',
-  'pages.sqlDebug.sourceQueryFailed': 'Source query failed',
-  'pages.sqlDebug.sourceQueryError': 'Error in source query',
-  'pages.sqlDebug.targetQuerySuccess': 'Target query successful',
-  'pages.sqlDebug.targetQueryFailed': 'Target query failed',
-  'pages.sqlDebug.targetQueryError': 'Error in target query',
-  'pages.sqlDebug.affectedRows': 'Affected Rows',
-  'pages.sqlDebug.executionTime': 'Execution Time',
-  'pages.sqlDebug.message': 'Message',
-  'pages.sqlDebug.source': 'Source',
-  'pages.sqlDebug.target': 'Target',
-  'pages.sqlDebug.redisNotSupported':
-    'Redis data source does not support SQL operations, please use Redis commands',
-
   // Backup related internationalization
   'pages.backup.form.fileNamePattern': '文件名模式（正则表达式）',
   'pages.backup.form.fileNamePattern.required': '请输入文件名模式',
@@ -296,7 +265,24 @@ export default {
   'pages.settings.replication.batchBytes': 'Bytes per batch (0 keeps the default)',
   'pages.settings.replication.batchBytesNote':
     'This is what bounds the memory a batch of large rows takes.',
-  'pages.settings.replication.mongo': 'MongoDB escape hatch',
+  'pages.settings.replication.queues': 'Queues and copies',
+  'pages.settings.replication.queuesNote':
+    'The byte bound is what decides how much memory a running task can take. The copy batch is the load a first copy puts on the source.',
+  'pages.settings.replication.queueEvents':
+    'Events queued between reading and applying (0 keeps the default)',
+  'pages.settings.replication.queueBytes':
+    'Bytes queued between reading and applying (0 keeps the default)',
+  'pages.settings.replication.snapshotQueueEvents':
+    'Events queued by a first copy (0 keeps the default)',
+  'pages.settings.replication.flushInterval':
+    'How long a batch waits to fill, milliseconds (0 keeps the default)',
+  'pages.settings.replication.copyBatchRows':
+    'Rows or documents per round trip of a first copy (0 keeps the default)',
+  'pages.settings.replication.streamAwait':
+    'Change stream await window, milliseconds (0 keeps the default)',
+  'pages.settings.replication.streamAwaitNote':
+    'On a sharded source this is a floor under every change\u2019s latency: mongos answers when the window ends rather than when the event arrives. Shorter is less delay and one more poll per interval.',
+  'pages.settings.replication.mongo': 'MongoDB',
   'pages.settings.replication.noTransaction': 'Apply batches without a transaction',
   'pages.settings.replication.noTransactionNote':
     'Gives up the atomicity of a batch: a half-applied batch and its position stop being one thing.',

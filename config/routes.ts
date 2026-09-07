@@ -73,11 +73,4 @@ export default [
       // 可以在此添加更多设置子页面
     ],
   },
-  {
-    path: '/sql-debug',
-    name: 'SQLDebugTool',
-    icon: 'CodeOutlined',
-    component: './SqlDebug',
-    hideInMenu: true,
-  },
 ];

@@ -51,12 +51,10 @@ export default {
   'menu.DataSyncMonitoring': 'Data Sync Monitoring',
   'menu.account.authSettings': 'Authentication Settings',
   'menu.account.replicationSettings': 'Replication Settings',
-  'menu.SQLDebugTool': 'SQL Debug Tool',
   'menu.sync': 'Synchronization',
   'menu.settings': 'Settings',
   'menu.settings.authSettings': 'Authentication Settings',
   'menu.settings.replicationSettings': 'Replication Settings',
   'menu.backup': 'Backup Workflow',
-  'menu.account.sqlDebug': 'SQL Debug Tool',
   // Add other missing translation keys as needed
 };

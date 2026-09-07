@@ -208,9 +208,90 @@ const ReplicationSettings: React.FC = () => {
           </Card>
 
           <Card
-            title={t('pages.settings.replication.mongo', 'MongoDB escape hatch')}
+            title={t('pages.settings.replication.queues', 'Queues and copies')}
             style={{ marginBottom: 16 }}
           >
+            <Alert
+              type="info"
+              showIcon
+              style={{ marginBottom: 16 }}
+              message={t(
+                'pages.settings.replication.queuesNote',
+                'The byte bound is what decides how much memory a running task can take. The copy batch is the load a first copy puts on the source.',
+              )}
+            />
+            <Form.Item
+              label={t(
+                'pages.settings.replication.queueEvents',
+                'Events queued between reading and applying (0 keeps the default)',
+              )}
+              name="queueMaxEvents"
+              extra={overrideNote('queueMaxEvents')}
+            >
+              <InputNumber min={0} style={{ width: 220 }} />
+            </Form.Item>
+            <Form.Item
+              label={t(
+                'pages.settings.replication.queueBytes',
+                'Bytes queued between reading and applying (0 keeps the default)',
+              )}
+              name="queueMaxBytes"
+              extra={overrideNote('queueMaxBytes')}
+            >
+              <InputNumber min={0} style={{ width: 220 }} />
+            </Form.Item>
+            <Form.Item
+              label={t(
+                'pages.settings.replication.snapshotQueueEvents',
+                'Events queued by a first copy (0 keeps the default)',
+              )}
+              name="snapshotQueueMaxEvents"
+              extra={overrideNote('snapshotQueueMaxEvents')}
+            >
+              <InputNumber min={0} style={{ width: 220 }} />
+            </Form.Item>
+            <Form.Item
+              label={t(
+                'pages.settings.replication.flushInterval',
+                'How long a batch waits to fill, milliseconds (0 keeps the default)',
+              )}
+              name="flushIntervalMs"
+              extra={overrideNote('flushIntervalMs')}
+            >
+              <InputNumber min={0} style={{ width: 220 }} />
+            </Form.Item>
+            <Form.Item
+              label={t(
+                'pages.settings.replication.copyBatchRows',
+                'Rows or documents per round trip of a first copy (0 keeps the default)',
+              )}
+              name="copyBatchRows"
+              extra={overrideNote('copyBatchRows')}
+            >
+              <InputNumber min={0} style={{ width: 220 }} />
+            </Form.Item>
+          </Card>
+
+          <Card
+            title={t('pages.settings.replication.mongo', 'MongoDB')}
+            style={{ marginBottom: 16 }}
+          >
+            <Form.Item
+              label={t(
+                'pages.settings.replication.streamAwait',
+                'Change stream await window, milliseconds (0 keeps the default)',
+              )}
+              name="mongoStreamAwaitMs"
+              extra={
+                overrideNote('mongoStreamAwaitMs') ??
+                t(
+                  'pages.settings.replication.streamAwaitNote',
+                  'On a sharded source this is a floor under every change\u2019s latency: mongos answers when the window ends rather than when the event arrives. Shorter is less delay and one more poll per interval.',
+                )
+              }
+            >
+              <InputNumber min={0} style={{ width: 220 }} />
+            </Form.Item>
             <Form.Item
               label={t(
                 'pages.settings.replication.noTransaction',

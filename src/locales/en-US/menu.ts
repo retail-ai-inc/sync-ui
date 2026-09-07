@@ -50,6 +50,7 @@ export default {
   'menu.Data Sync Tasks': 'Data Sync Tasks',
   'menu.DataSyncMonitoring': 'Data Sync Monitoring',
   'menu.account.authSettings': 'Authentication Settings',
+  'menu.account.replicationSettings': 'Replication Settings',
   'menu.SQLDebugTool': 'SQL Debug Tool',
   'menu.sync': 'Synchronization',
   'menu.settings': 'Settings',

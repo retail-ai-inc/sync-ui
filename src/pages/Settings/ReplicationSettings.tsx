@@ -228,6 +228,22 @@ const ReplicationSettings: React.FC = () => {
             >
               <Switch />
             </Form.Item>
+            <Form.Item
+              label={t(
+                'pages.settings.replication.redisBuffer',
+                'Redis buffer per shard, bytes (0 divides the volume between the shards)',
+              )}
+              name="redisBufferMaxBytes"
+              extra={
+                overrideNote('redisBufferMaxBytes') ??
+                t(
+                  'pages.settings.replication.redisBufferNote',
+                  'The replication stream is written to local disk so that a stopped task resumes from there instead of taking a full copy \u2014 the source keeps a megabyte, this keeps gigabytes. Left at zero, each shard gets a share of the volume it is written to; a fixed figure per shard can add up to more disk than exists.',
+                )
+              }
+            >
+              <InputNumber min={0} style={{ width: 220 }} />
+            </Form.Item>
           </Card>
 
           <Card

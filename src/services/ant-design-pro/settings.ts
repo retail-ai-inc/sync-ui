@@ -27,6 +27,7 @@ export interface ReplicationSettings {
    * "leave it as it is", which is not the same as sending false.
    */
   recopyOnUnusablePosition: boolean;
+  redisBufferMaxBytes: number;
 }
 
 export interface ReplicationSettingsResponse {

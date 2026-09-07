@@ -588,6 +588,10 @@ export default {
     'Copy the source again when the stored position cannot be used',
   'pages.settings.replication.recopyNote':
     'Redis keeps its replication history in memory, so a restart of the source ends the history every stored position belongs to and the task can no longer resume. On, the task rebuilds the target by copying the source and then removes whatever the source has deleted since. Off, it stops and waits for someone \u2014 which for a standby means standing still until somebody notices.',
+  'pages.settings.replication.redisBuffer':
+    'Redis buffer per shard, bytes (0 divides the volume between the shards)',
+  'pages.settings.replication.redisBufferNote':
+    'The replication stream is written to local disk so that a stopped task resumes from there instead of taking a full copy \u2014 the source keeps a megabyte, this keeps gigabytes. Left at zero, each shard gets a share of the volume it is written to; a fixed figure per shard can add up to more disk than exists.',
   'pages.settings.replication.queues': 'Queues and copies',
   'pages.settings.replication.queuesNote':
     'The byte bound is what decides how much memory a running task can take. The copy batch is the load a first copy puts on the source.',

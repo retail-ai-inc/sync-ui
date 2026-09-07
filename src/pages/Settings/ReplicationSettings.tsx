@@ -294,6 +294,23 @@ const ReplicationSettings: React.FC = () => {
             </Form.Item>
             <Form.Item
               label={t(
+                'pages.settings.replication.wholeDocuments',
+                'Replicate updates as whole documents',
+              )}
+              name="mongoWholeDocuments"
+              valuePropName="checked"
+              extra={
+                overrideNote('mongoWholeDocuments') ??
+                t(
+                  'pages.settings.replication.wholeDocumentsNote',
+                  'Off, an update carries the fields it changed: a one-megabyte document whose status flips costs a few bytes instead of a megabyte each way. On, every update is read back whole on the source and written whole to the target \u2014 the way this worked before, and the way back if a delta is ever wrong for a collection.',
+                )
+              }
+            >
+              <Switch />
+            </Form.Item>
+            <Form.Item
+              label={t(
                 'pages.settings.replication.noTransaction',
                 'Apply batches without a transaction',
               )}

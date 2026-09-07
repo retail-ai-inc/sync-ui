@@ -21,6 +21,7 @@ export interface ReplicationSettings {
   flushIntervalMs: number;
   copyBatchRows: number;
   mongoStreamAwaitMs: number;
+  mongoWholeDocuments: boolean;
 }
 
 export interface ReplicationSettingsResponse {

@@ -601,6 +601,9 @@ export default {
   'pages.settings.replication.streamAwaitNote':
     'On a sharded source this is a floor under every change\u2019s latency: mongos answers when the window ends rather than when the event arrives. Shorter is less delay and one more poll per interval.',
   'pages.settings.replication.mongo': 'MongoDB',
+  'pages.settings.replication.wholeDocuments': 'Replicate updates as whole documents',
+  'pages.settings.replication.wholeDocumentsNote':
+    'Off, an update carries the fields it changed: a one-megabyte document whose status flips costs a few bytes instead of a megabyte each way. On, every update is read back whole on the source and written whole to the target \u2014 the way this worked before, and the way back if a delta is ever wrong for a collection.',
   'pages.settings.replication.noTransaction': 'Apply batches without a transaction',
   'pages.settings.replication.noTransactionNote':
     'Gives up the atomicity of a batch: a half-applied batch and its position stop being one thing.',

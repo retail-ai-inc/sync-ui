@@ -208,6 +208,29 @@ const ReplicationSettings: React.FC = () => {
           </Card>
 
           <Card
+            title={t('pages.settings.replication.recovery', 'Recovery')}
+            style={{ marginBottom: 16 }}
+          >
+            <Form.Item
+              label={t(
+                'pages.settings.replication.recopy',
+                'Copy the source again when the stored position cannot be used',
+              )}
+              name="recopyOnUnusablePosition"
+              valuePropName="checked"
+              extra={
+                overrideNote('recopyOnUnusablePosition') ??
+                t(
+                  'pages.settings.replication.recopyNote',
+                  'Redis keeps its replication history in memory, so a restart of the source ends the history every stored position belongs to and the task can no longer resume. On, the task rebuilds the target by copying the source and then removes whatever the source has deleted since. Off, it stops and waits for someone \u2014 which for a standby means standing still until somebody notices.',
+                )
+              }
+            >
+              <Switch />
+            </Form.Item>
+          </Card>
+
+          <Card
             title={t('pages.settings.replication.queues', 'Queues and copies')}
             style={{ marginBottom: 16 }}
           >

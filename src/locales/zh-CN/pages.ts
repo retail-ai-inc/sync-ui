@@ -265,6 +265,11 @@ export default {
   'pages.settings.replication.batchBytes': 'Bytes per batch (0 keeps the default)',
   'pages.settings.replication.batchBytesNote':
     'This is what bounds the memory a batch of large rows takes.',
+  'pages.settings.replication.recovery': 'Recovery',
+  'pages.settings.replication.recopy':
+    'Copy the source again when the stored position cannot be used',
+  'pages.settings.replication.recopyNote':
+    'Redis keeps its replication history in memory, so a restart of the source ends the history every stored position belongs to and the task can no longer resume. On, the task rebuilds the target by copying the source and then removes whatever the source has deleted since. Off, it stops and waits for someone \u2014 which for a standby means standing still until somebody notices.',
   'pages.settings.replication.queues': 'Queues and copies',
   'pages.settings.replication.queuesNote':
     'The byte bound is what decides how much memory a running task can take. The copy batch is the load a first copy puts on the source.',

@@ -22,6 +22,11 @@ export interface ReplicationSettings {
   copyBatchRows: number;
   mongoStreamAwaitMs: number;
   mongoWholeDocuments: boolean;
+  /**
+   * On unless it is turned off. Always send it: leaving it out of a PUT means
+   * "leave it as it is", which is not the same as sending false.
+   */
+  recopyOnUnusablePosition: boolean;
 }
 
 export interface ReplicationSettingsResponse {

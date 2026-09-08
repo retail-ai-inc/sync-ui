@@ -20,7 +20,6 @@ import {
   ClockCircleOutlined,
   PoweroffOutlined,
   PlayCircleOutlined,
-  BarChartOutlined,
   EditOutlined,
   DeleteOutlined,
 } from '@ant-design/icons';
@@ -33,7 +32,7 @@ import {
   fetchSyncTables,
   SyncTableItem,
 } from '@/services/ant-design-pro/sync';
-import { useNavigate, useAccess } from '@umijs/max';
+import { useAccess } from '@umijs/max';
 
 interface SyncConn {
   host?: string;
@@ -102,7 +101,6 @@ const SyncList: React.FC = () => {
     'action',
   ]);
 
-  const navigate = useNavigate();
   const searchInputRef = useRef<any>(null);
   const access = useAccess();
   const isGuest = !access.canAdmin;
@@ -379,17 +377,6 @@ const SyncList: React.FC = () => {
               />
             </Tooltip>
           )}
-          <Tooltip title="Monitor">
-            <Button
-              onClick={(e) => {
-                e.stopPropagation();
-                navigate(`/Sync/monitor?taskId=${record.id}`);
-              }}
-              type="text"
-              size="small"
-              icon={<BarChartOutlined />}
-            />
-          </Tooltip>
           <Tooltip title="Edit">
             <Button
               onClick={(e) => {

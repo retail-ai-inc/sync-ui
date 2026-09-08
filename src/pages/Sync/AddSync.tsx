@@ -278,6 +278,13 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
             database: globalSourceConn.database || '',
           },
           tableName,
+          // An edit form is filled from the task list, which masks the
+          // password, so the task has to be named for the mask to be resolved.
+          // The other call below always sent these; this one did not, and it is
+          // the one that runs when the form has a source connection -- which is
+          // every edit.
+          taskId: record?.id ? String(record.id) : '',
+          role: 'source',
         });
 
         if (response.success && response.data.fields) {

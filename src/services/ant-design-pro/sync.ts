@@ -45,25 +45,6 @@ export async function stopSync(id: number) {
 }
 
 /**
- * GET /api/sync/{id}/monitor
- * now returns "status" in data
- */
-export async function fetchMonitorData(id: number) {
-  return request<{
-    success: boolean;
-    data: {
-      // What the endpoint actually sends. It used to be typed as progress and
-      // tps as well, which it has never sent: the page displayed two zeroes.
-      applied: number;
-      delay: number;
-      status: string;
-    };
-  }>(`/api/sync/${id}/monitor`, {
-    method: 'GET',
-  });
-}
-
-/**
  * PUT /api/sync/{id}
  */
 export async function updateSync(params: { id: string; body: API.SyncListItem }) {
@@ -102,6 +83,10 @@ export async function testConnection(params: {
   user: string;
   password: string;
   database: string;
+  // 编辑既有任务/备份任务时带上，让后端把表单里的掩码解析成已存的密码
+  taskId?: string;
+  role?: string;
+  backupId?: string;
 }) {
   return request<{
     success: boolean;
@@ -128,9 +113,10 @@ export async function getTableSchema(params: {
     database: string;
   };
   tableName: string;
-  // 编辑既有任务时带上，让后端把表单里的掩码解析成该任务存的密码
+  // 编辑既有任务/备份任务时带上，让后端把表单里的掩码解析成已存的密码
   taskId?: string;
   role?: string;
+  backupId?: string;
 }) {
   return request('/api/tables/schema', {
     method: 'POST',

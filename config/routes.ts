@@ -30,12 +30,6 @@ export default [
     component: './Sync',
   },
   {
-    path: '/Sync/monitor',
-    name: 'DataSyncMonitoring',
-    component: './Sync/Monitor',
-    hideInMenu: true, // 不在菜单中显示
-  },
-  {
     name: 'backup',
     icon: 'cloudUpload',
     path: '/backup',

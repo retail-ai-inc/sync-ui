@@ -160,6 +160,8 @@ const getTableSchema = async (params: {
     database: string;
   };
   tableName: string;
+  // 编辑既有备份任务时带上：任务列表把密码打了掩码，后端要靠它把掩码解析回已存的密码
+  backupId?: string;
 }) => {
   try {
     const response = await authFetch('/api/tables/schema', {
@@ -653,6 +655,7 @@ const JobList: React.FC = () => {
             database: formData.database || '',
           },
           tableName,
+          backupId: editingJobId || '',
         });
 
         if (response.success && response.data.fields) {
@@ -2457,6 +2460,8 @@ const JobList: React.FC = () => {
         user: formData.username || '',
         password: formData.password || '',
         database: formData.database || '',
+        // 编辑既有任务时表单里的密码是掩码，后端靠这个 id 解析回真实密码
+        backupId: editingJobId || '',
       };
 
       console.log('Testing database connection with payload:', payload);

@@ -11,7 +11,6 @@ export interface ReplicationSettings {
   verifyIntervalSeconds: number;
   verifyRepair: boolean;
   lagAlertSeconds: number;
-  monitoringRetentionDays: number;
   batchMaxEvents: number;
   batchMaxBytes: number;
   mongoNoTransaction: boolean;

@@ -163,16 +163,6 @@ const ReplicationSettings: React.FC = () => {
             >
               <InputNumber min={0} style={{ width: 220 }} />
             </Form.Item>
-            <Form.Item
-              label={t(
-                'pages.settings.replication.retention',
-                'Keep monitoring history, days (0 keeps the default)',
-              )}
-              name="monitoringRetentionDays"
-              extra={overrideNote('monitoringRetentionDays')}
-            >
-              <InputNumber min={0} style={{ width: 220 }} />
-            </Form.Item>
           </Card>
 
           <Card

@@ -259,7 +259,6 @@ export default {
     'A check that repairs is a second writer on the target.',
   'pages.settings.replication.monitoring': 'Monitoring',
   'pages.settings.replication.lagAlert': 'Lag alert, seconds (0 keeps the default)',
-  'pages.settings.replication.retention': 'Keep monitoring history, days (0 keeps the default)',
   'pages.settings.replication.batches': 'Batches',
   'pages.settings.replication.batchEvents': 'Events per batch (0 keeps the default)',
   'pages.settings.replication.batchBytes': 'Bytes per batch (0 keeps the default)',

@@ -52,28 +52,14 @@ export async function fetchMonitorData(id: number) {
   return request<{
     success: boolean;
     data: {
-      progress: number;
-      tps: number;
+      // What the endpoint actually sends. It used to be typed as progress and
+      // tps as well, which it has never sent: the page displayed two zeroes.
+      applied: number;
       delay: number;
       status: string;
     };
   }>(`/api/sync/${id}/monitor`, {
     method: 'GET',
-  });
-}
-
-/**
- * GET /api/sync/{id}/metrics
- */
-export async function fetchSyncMetrics(id: number, params: any) {
-  return request<{
-    success: boolean;
-    data: {
-      rowCountTrend: any[];
-    };
-  }>(`/api/sync/${id}/metrics`, {
-    method: 'GET',
-    params,
   });
 }
 

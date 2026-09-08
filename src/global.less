@@ -4,9 +4,17 @@ body,
   height: 100%;
   margin: 0;
   padding: 0;
+}
+
+body {
   font-family:
-    -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, 'Noto Sans',
-    sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+    -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', Roboto, 'Helvetica Neue', Arial,
+    'Noto Sans JP', 'Hiragino Sans', sans-serif;
+  color: #0f172a;
+  background: #f5f7fa;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
 }
 
 .colorWeak {
@@ -16,51 +24,124 @@ body,
 .ant-layout {
   min-height: 100vh;
 }
-.ant-pro-sider.ant-layout-sider.ant-pro-sider-fixed {
-  left: unset;
-}
-
-canvas {
-  display: block;
-}
-
-body {
-  text-rendering: optimizeLegibility;
-  -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-}
 
 ul,
 ol {
   list-style: none;
 }
 
-/* 修复光标闪烁问题 */
-* {
-  outline: none;
-  caret-color: transparent;
+canvas {
+  display: block;
 }
 
-/* 允许输入框和文本域显示光标 */
-input,
-textarea,
-[contenteditable='true'] {
-  caret-color: auto;
+/* A thin scrollbar, so a wide table does not gain a grey slab at the bottom. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #cbd5e1 transparent;
+}
+
+*::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+*::-webkit-scrollbar-thumb {
+  background-clip: padding-box;
+  background-color: #cbd5e1;
+  border: 3px solid transparent;
+  border-radius: 8px;
+
+  &:hover {
+    background-color: #94a3b8;
+  }
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* Header: one hairline instead of a shadow, and the brand set in the same
+   type as the page titles. */
+.ant-layout-header.ant-pro-layout-header {
+  border-bottom: 1px solid #e8ebf0;
+  box-shadow: none;
+}
+
+.ant-pro-global-header-logo a {
+  gap: 10px;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.ant-pro-global-header-logo img {
+  height: 26px;
+}
+
+/* Tables read as one surface: the header is a band of the card rather than a
+   box of its own, and the last row has no dangling border. */
+.ant-table-wrapper .ant-table-thead > tr > th {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.ant-table-wrapper .ant-table-tbody > tr:last-child > td {
+  border-bottom: none;
+}
+
+.ant-table-wrapper .ant-table-cell-fix-right-first::after,
+.ant-table-wrapper .ant-table-cell-fix-right::after {
+  box-shadow: none;
+}
+
+/* Cards: a hairline and a whisper of a shadow, never a heavy border. */
+.ant-card {
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+}
+
+.ant-card > .ant-card-head {
+  border-bottom: 1px solid #f1f3f7;
+}
+
+/* Descriptions and form help text sit closer to what they describe. */
+.ant-form-item-extra {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: #64748b;
+}
+
+/* Keyboard focus stays visible; the old rule hid every caret and outline. */
+:focus-visible {
+  outline: 2px solid rgba(37, 99, 235, 0.35);
+  outline-offset: 1px;
 }
 
 @media (max-width: 768px) {
   .ant-table {
     width: 100%;
     overflow-x: auto;
+
     &-thead > tr,
     &-tbody > tr {
       > th,
       > td {
         white-space: pre;
+
         > span {
           display: block;
         }
       }
     }
+  }
+}
+
+/* The sign-in page stacks below a tablet, where a split screen leaves the
+   form a column two words wide. */
+@media (max-width: 900px) {
+  .login-brand-panel {
+    display: none !important;
   }
 }

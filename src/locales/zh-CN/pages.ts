@@ -120,11 +120,11 @@ export default {
   'pages.googleCallback.foundAuthCode': 'Found authorization code: ',
   'pages.googleCallback.loginFailed': 'Login processing failed',
 
-  'pages.settings.auth.title': 'Authentication Settings',
+  'pages.settings.auth.title': 'Authentication',
   'pages.settings.auth.enableOAuth': 'Enable {provider} Account Login',
-  'pages.settings.auth.uploadConfig': 'Upload {provider} OAuth Configuration File',
+  'pages.settings.auth.uploadConfig': 'OAuth client configuration file',
   'pages.settings.auth.configFileHint':
-    'Please upload the OAuth client JSON configuration file from {provider}',
+    'The client_secret JSON the Google Cloud console hands you when you create the credential.',
   'pages.settings.auth.selectFile': 'Select File',
   'pages.settings.auth.jsonFileOnly': 'You can only upload JSON files!',
   'pages.settings.auth.fileSizeLimit': 'File must be smaller than 2MB!',
@@ -135,7 +135,7 @@ export default {
   'pages.settings.auth.fetchFailed': 'Failed to fetch settings',
   'pages.settings.auth.configHelp.title': 'Configuration Help',
   'pages.settings.auth.configHelp.description':
-    'You need to create an OAuth client ID in {provider} and download the JSON configuration file. Make sure you have set the correct redirect URI for your application callback.',
+    "Create an OAuth client ID in the Google Cloud console and upload its JSON file here. The redirect URI it carries has to match this deployment's callback.",
   'pages.settings.auth.configHelp.hint':
     'New OAuth settings will take effect after system restart.',
   'pages.settings.auth.currentConfig': 'Current Configuration',
@@ -213,8 +213,8 @@ export default {
     '不逐个勾选表。这个库现有的表全部复制，之后新建的表也会自动跟上——逐表勾选做不到最后这一点，业务加了一张表，它就永远不在副本里。',
   'pages.sync.availableTables': 'Available Tables',
   'pages.sync.selectedTables': 'Selected',
-  'pages.sync.editConfig': 'Edit Data Sync Configuration',
-  'pages.sync.addConfig': 'Add Data Sync Configuration',
+  'pages.sync.editConfig': 'Edit sync task',
+  'pages.sync.addConfig': 'New sync task',
   'pages.sync.sourceType': 'Source Type',
   'pages.sync.sourceDBConn': 'Source DB Connection',
   'pages.sync.targetDBConn': 'Target DB Connection',
@@ -253,15 +253,15 @@ export default {
   'pages.settings.replication.verify': 'Consistency check',
   'pages.settings.replication.verifyNote':
     'A full comparison reads every replicated row twice, on the source and on the target.',
-  'pages.settings.replication.verifyInterval': 'Interval, seconds (0 leaves it off)',
+  'pages.settings.replication.verifyInterval': 'Interval',
   'pages.settings.replication.verifyRepair': 'Repair what it finds',
   'pages.settings.replication.verifyRepairNote':
     'A check that repairs is a second writer on the target.',
   'pages.settings.replication.monitoring': 'Monitoring',
-  'pages.settings.replication.lagAlert': 'Lag alert, seconds (0 keeps the default)',
+  'pages.settings.replication.lagAlert': 'Lag alert',
   'pages.settings.replication.batches': 'Batches',
-  'pages.settings.replication.batchEvents': 'Events per batch (0 keeps the default)',
-  'pages.settings.replication.batchBytes': 'Bytes per batch (0 keeps the default)',
+  'pages.settings.replication.batchEvents': 'Events per batch',
+  'pages.settings.replication.batchBytes': 'Bytes per batch',
   'pages.settings.replication.batchBytesNote':
     'This is what bounds the memory a batch of large rows takes.',
   'pages.settings.replication.recovery': 'Recovery',
@@ -269,25 +269,18 @@ export default {
     'Copy the source again when the stored position cannot be used',
   'pages.settings.replication.recopyNote':
     'Redis keeps its replication history in memory, so a restart of the source ends the history every stored position belongs to and the task can no longer resume. On, the task rebuilds the target by copying the source and then removes whatever the source has deleted since. Off, it stops and waits for someone \u2014 which for a standby means standing still until somebody notices.',
-  'pages.settings.replication.redisBuffer':
-    'Redis buffer per shard, bytes (0 divides the volume between the shards)',
+  'pages.settings.replication.redisBuffer': 'Redis buffer per shard',
   'pages.settings.replication.redisBufferNote':
     'The replication stream is written to local disk so that a stopped task resumes from there instead of taking a full copy \u2014 the source keeps a megabyte, this keeps gigabytes. Left at zero, each shard gets a share of the volume it is written to; a fixed figure per shard can add up to more disk than exists.',
   'pages.settings.replication.queues': 'Queues and copies',
   'pages.settings.replication.queuesNote':
     'The byte bound is what decides how much memory a running task can take. The copy batch is the load a first copy puts on the source.',
-  'pages.settings.replication.queueEvents':
-    'Events queued between reading and applying (0 keeps the default)',
-  'pages.settings.replication.queueBytes':
-    'Bytes queued between reading and applying (0 keeps the default)',
-  'pages.settings.replication.snapshotQueueEvents':
-    'Events queued by a first copy (0 keeps the default)',
-  'pages.settings.replication.flushInterval':
-    'How long a batch waits to fill, milliseconds (0 keeps the default)',
-  'pages.settings.replication.copyBatchRows':
-    'Rows or documents per round trip of a first copy (0 keeps the default)',
-  'pages.settings.replication.streamAwait':
-    'Change stream await window, milliseconds (0 keeps the default)',
+  'pages.settings.replication.queueEvents': 'Events queued between reading and applying',
+  'pages.settings.replication.queueBytes': 'Bytes queued between reading and applying',
+  'pages.settings.replication.snapshotQueueEvents': 'Events queued by a first copy',
+  'pages.settings.replication.flushInterval': 'How long a batch waits to fill',
+  'pages.settings.replication.copyBatchRows': 'Rows per round trip of a first copy',
+  'pages.settings.replication.streamAwait': 'Change stream await window',
   'pages.settings.replication.streamAwaitNote':
     'On a sharded source this is a floor under every change\u2019s latency: mongos answers when the window ends rather than when the event arrives. Shorter is less delay and one more poll per interval.',
   'pages.settings.replication.mongo': 'MongoDB',

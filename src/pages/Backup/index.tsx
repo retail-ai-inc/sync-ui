@@ -23,6 +23,7 @@ import {
   Typography,
   Tabs,
   Radio,
+  Dropdown,
 } from 'antd';
 import { StepsForm } from '@ant-design/pro-components';
 import {
@@ -33,17 +34,15 @@ import {
   PauseCircleOutlined,
   HistoryOutlined,
   SearchOutlined,
-  CloseCircleOutlined,
   ReloadOutlined,
   SettingOutlined,
   TableOutlined,
   DatabaseOutlined,
   FilterOutlined,
   CloudServerOutlined,
-  ClockCircleOutlined,
-  CheckCircleOutlined,
   SyncOutlined,
   CloudUploadOutlined,
+  MoreOutlined,
 } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
 import dayjs from 'dayjs';
@@ -53,6 +52,16 @@ import type { Key } from 'antd/es/table/interface';
 import { testConnection } from '@/services/ant-design-pro/sync';
 import './index.less';
 import { authFetch } from '@/utils/authFetch';
+import {
+  Chip,
+  Endpoint,
+  EngineTag,
+  PageHeader,
+  StatRow,
+  StatusBadge,
+  Timestamp,
+} from '@/components/ui';
+import { brand, mono, shadow } from '@/theme';
 
 const { Option } = Select;
 
@@ -251,7 +260,6 @@ const JobList: React.FC = () => {
     'frequency',
     'destination',
     'lastRun',
-    'nextRun',
     'action',
   ]);
 
@@ -538,13 +546,24 @@ const JobList: React.FC = () => {
               fileNamePattern: item.destination?.fileNamePattern || '',
             },
             schedule: item.schedule || '',
-            lastExecution: item.lastBackupTime
-              ? {
-                  status: 'success' as ExecutionStatus, // Assume backup time indicates success
-                  time: item.lastBackupTime,
-                  message: '',
-                }
-              : undefined,
+            // What the run actually did, which the API reports: the previous
+            // reading of this assumed a backup time meant success, so a job
+            // whose overnight run failed was drawn as a green tick.
+            lastExecution:
+              item.lastRunStatus || item.lastBackupTime
+                ? {
+                    status: ((): ExecutionStatus => {
+                      if (item.lastRunStatus === 'completed') return 'success';
+                      if (item.lastRunStatus === 'failed') return 'failed';
+                      if (item.lastRunStatus === 'running' || item.lastRunStatus === 'pending') {
+                        return 'running';
+                      }
+                      return item.lastBackupTime ? 'success' : 'not_run';
+                    })(),
+                    time: item.lastRunTime || item.lastBackupTime,
+                    message: item.lastRunMessage || '',
+                  }
+                : undefined,
             nextExecution: item.nextBackupTime || '',
             status: (item.status as JobStatus) || 'disabled',
             fileType: (item.format as 'json' | 'bson' | 'csv' | 'sql') || 'json',
@@ -1935,66 +1954,112 @@ const JobList: React.FC = () => {
   };
 
   // 表格列定义
+  /** A cron expression as a sentence, falling back to the expression itself. */
+  const scheduleText = (schedule: string) => {
+    if (schedule === '0 2 * * *') {
+      return intl.formatMessage({ id: 'pages.backup.scheduleTimes.daily' }, { time: '02:00' });
+    }
+    if (schedule === '0 0 * * 0') {
+      return intl.formatMessage({ id: 'pages.backup.scheduleTimes.weekly' }, { time: '00:00' });
+    }
+    if (schedule === '0 1 1 * *') {
+      return intl.formatMessage({ id: 'pages.backup.scheduleTimes.monthly' }, { time: '01:00' });
+    }
+    const daily = schedule.match(/^(\d{1,2}) (\d{1,2}) \* \* \*$/);
+    if (daily) {
+      return `Daily at ${daily[2].padStart(2, '0')}:${daily[1].padStart(2, '0')}`;
+    }
+    const weekly = schedule.match(/^(\d{1,2}) (\d{1,2}) \* \* ([0-6])$/);
+    if (weekly) {
+      const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
+        Number(weekly[3])
+      ];
+      return `Weekly on ${day} at ${weekly[2].padStart(2, '0')}:${weekly[1].padStart(2, '0')}`;
+    }
+    const monthly = schedule.match(/^(\d{1,2}) (\d{1,2}) (\d{1,2}) \* \*$/);
+    if (monthly) {
+      return `Monthly on day ${monthly[3]} at ${monthly[2].padStart(2, '0')}:${monthly[1].padStart(2, '0')}`;
+    }
+    return schedule;
+  };
+
+  /** What a run of this job actually did, as a word plus a colour. */
+  const executionStatus = (record: BackupJob) => {
+    if (runningTasks.has(record.id) || record.lastExecution?.status === 'running') {
+      return {
+        status: 'running',
+        label: intl.formatMessage({ id: 'pages.backup.status.running' }),
+      };
+    }
+    if (!record.lastExecution?.status) {
+      return { status: '', label: intl.formatMessage({ id: 'pages.backup.status.notRun' }) };
+    }
+    if (record.lastExecution.status === 'success') {
+      return {
+        status: 'success',
+        label: intl.formatMessage({ id: 'pages.backup.status.success' }),
+      };
+    }
+    if (record.lastExecution.status === 'failed') {
+      return { status: 'failed', label: intl.formatMessage({ id: 'pages.backup.status.failed' }) };
+    }
+    return { status: '', label: intl.formatMessage({ id: 'pages.backup.status.notRun' }) };
+  };
+
   const columns: ColumnsType<BackupJob> = [
     {
       title: intl.formatMessage({ id: 'pages.backup.jobList.name' }),
       dataIndex: 'name',
       key: 'name',
-      width: 180,
-      render: (text: string) => <a>{text}</a>,
+      width: 215,
+      render: (text: string, record) => (
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              fontWeight: 570,
+              color: brand.ink,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {text}
+          </div>
+          <div
+            style={{
+              marginTop: 3,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 6,
+              fontSize: 12,
+              color: brand.faint,
+            }}
+          >
+            <EngineTag engine={record.sourceType || 'mongodb'} />
+            <span>{record.database?.database || '—'}</span>
+          </div>
+        </div>
+      ),
     },
     {
-      title: <span style={{ whiteSpace: 'nowrap' }}>Last Exec Status</span>,
+      title: <span style={{ whiteSpace: 'nowrap' }}>Last result</span>,
       dataIndex: 'lastExecution',
       key: 'status',
-      width: 130,
-      render: (lastExecution: any, record: BackupJob) => {
-        // 检查是否是正在运行的任务（通过前端状态）
-        const isRunningLocally = runningTasks.has(record.id);
-
-        if (isRunningLocally) {
-          return (
-            <Tag icon={<SyncOutlined spin />} color="processing">
-              {intl.formatMessage({ id: 'pages.backup.status.running' })}
-            </Tag>
-          );
-        }
-
-        if (!lastExecution) {
-          return (
-            <Tag icon={<ClockCircleOutlined />} color="default">
-              {intl.formatMessage({ id: 'pages.backup.status.notRun' })}
-            </Tag>
-          );
-        }
-
-        if (lastExecution.status === 'success') {
-          return (
-            <Tag icon={<CheckCircleOutlined />} color="success">
-              {intl.formatMessage({ id: 'pages.backup.status.success' })}
-            </Tag>
-          );
-        } else if (lastExecution.status === 'failed') {
-          return (
-            <Tooltip title={lastExecution.message}>
-              <Tag icon={<CloseCircleOutlined />} color="error">
-                {intl.formatMessage({ id: 'pages.backup.status.failed' })}
-              </Tag>
-            </Tooltip>
-          );
-        } else if (lastExecution.status === 'running') {
-          return (
-            <Tag icon={<SyncOutlined spin />} color="processing">
-              {intl.formatMessage({ id: 'pages.backup.status.running' })}
-            </Tag>
-          );
-        } else {
-          return (
-            <Tag icon={<ClockCircleOutlined />} color="default">
-              {intl.formatMessage({ id: 'pages.backup.status.notRun' })}
-            </Tag>
-          );
-        }
+      width: 140,
+      render: (_: any, record: BackupJob) => {
+        const outcome = executionStatus(record);
+        const badge = (
+          <StatusBadge
+            status={outcome.status}
+            label={outcome.label}
+            pulse={outcome.status === 'running'}
+          />
+        );
+        return record.lastExecution?.message ? (
+          <Tooltip title={record.lastExecution.message}>{badge}</Tooltip>
+        ) : (
+          badge
+        );
       },
     },
     {
@@ -2005,218 +2070,239 @@ const JobList: React.FC = () => {
       render: (status: JobStatus) => {
         if (status === 'enabled') {
           return (
-            <Tag icon={<CheckCircleOutlined />} color="success">
-              {intl.formatMessage({ id: 'pages.backup.status.enabled' })}
-            </Tag>
-          );
-        } else if (status === 'paused' || status === 'disabled') {
-          return (
-            <Tag icon={<PauseCircleOutlined />} color="default">
-              {intl.formatMessage({ id: 'pages.backup.status.paused' })}
-            </Tag>
-          );
-        } else {
-          return (
-            <Tag icon={<CloseCircleOutlined />} color="error">
-              {intl.formatMessage({ id: 'pages.backup.status.error' })}
-            </Tag>
+            <StatusBadge
+              status="enabled"
+              label={intl.formatMessage({ id: 'pages.backup.status.enabled' })}
+            />
           );
         }
+        if (status === 'paused' || status === 'disabled') {
+          return (
+            <StatusBadge
+              status="paused"
+              label={intl.formatMessage({ id: 'pages.backup.status.paused' })}
+            />
+          );
+        }
+        if (status === 'error') {
+          return (
+            <StatusBadge
+              status="error"
+              label={intl.formatMessage({ id: 'pages.backup.status.error' })}
+            />
+          );
+        }
+        // Any other word the configuration carries is shown as it is rather
+        // than drawn as a failure.
+        return <StatusBadge status={status} label={status || '—'} />;
       },
     },
     {
       title: intl.formatMessage({ id: 'pages.backup.jobList.description' }),
       key: 'description',
-      width: 250,
-      render: (_, record) => (
-        <>
-          <div>Database: {record.database.database}</div>
-          <div>
-            {record.tableSelectionMode === 'regex' ? (
-              <>Pattern: {record.regexPattern || 'N/A'}</>
-            ) : (
-              <>Tables: {record.database.tables.join(', ')}</>
-            )}
+      width: 215,
+      render: (_, record) => {
+        const tables = record.database?.tables || [];
+        const scope =
+          record.tableSelectionMode === 'regex'
+            ? `Pattern ${record.regexPattern || '—'}`
+            : tables.length === 0
+              ? 'Whole database'
+              : tables.join(', ');
+        return (
+          <div style={{ minWidth: 0 }}>
+            <Tooltip title={scope}>
+              <div
+                style={{
+                  fontSize: 13,
+                  color: brand.body,
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {scope}
+              </div>
+            </Tooltip>
+            <div style={{ marginTop: 3, display: 'flex', gap: 6 }}>
+              <Chip>{(record.fileType || '').toUpperCase()}</Chip>
+              {record.backupType ? <Chip>{record.backupType}</Chip> : null}
+              {record.compressionType && record.compressionType !== 'none' ? (
+                <Chip>{record.compressionType}</Chip>
+              ) : null}
+            </div>
           </div>
-          <div>Format: {record.fileType.toUpperCase()}</div>
-        </>
-      ),
+        );
+      },
     },
     {
       title: intl.formatMessage({ id: 'pages.backup.jobList.frequency' }),
       dataIndex: 'schedule',
       key: 'frequency',
       width: 150,
-      render: (schedule) => {
-        let schedule_desc = '';
-
-        // 简单的cron表达式解释
-        if (schedule === '0 2 * * *') {
-          schedule_desc = intl.formatMessage(
-            { id: 'pages.backup.scheduleTimes.daily' },
-            { time: '02:00' },
-          );
-        } else if (schedule === '0 0 * * 0') {
-          schedule_desc = intl.formatMessage(
-            { id: 'pages.backup.scheduleTimes.weekly' },
-            { time: '00:00' },
-          );
-        } else if (schedule === '0 1 1 * *') {
-          schedule_desc = intl.formatMessage(
-            { id: 'pages.backup.scheduleTimes.monthly' },
-            { time: '01:00' },
-          );
-        } else {
-          schedule_desc = schedule;
-        }
-
-        return <Tooltip title={`Cron: ${schedule}`}>{schedule_desc}</Tooltip>;
-      },
+      render: (schedule: string) => (
+        <div style={{ minWidth: 0 }}>
+          <div style={{ fontSize: 13, color: brand.body }}>{scheduleText(schedule)}</div>
+          <div style={{ marginTop: 2, fontFamily: mono, fontSize: 11.5, color: brand.faint }}>
+            {schedule}
+          </div>
+        </div>
+      ),
     },
     {
       title: intl.formatMessage({ id: 'pages.backup.jobList.destination' }),
       dataIndex: ['destination', 'gcsPath'],
       key: 'destination',
-      width: 280,
+      width: 210,
+      ellipsis: true,
+      render: (path: string) => <Endpoint value={path} />,
     },
     {
       title: intl.formatMessage({ id: 'pages.backup.jobList.lastRun' }),
       dataIndex: ['lastExecution', 'time'],
       key: 'lastRun',
-      width: 180,
-      render: (time) => (time ? dayjs(time).format('YYYY-MM-DD HH:mm:ss') : '-'),
+      width: 155,
+      render: (time: string) => (
+        <Timestamp value={time ? dayjs(time).format('YYYY-MM-DD HH:mm:ss') : ''} />
+      ),
     },
     {
       title: intl.formatMessage({ id: 'pages.backup.jobList.nextRun' }),
       dataIndex: 'nextExecution',
       key: 'nextRun',
-      width: 180,
-      render: (time) => (time ? dayjs(time).format('YYYY-MM-DD HH:mm:ss') : '-'),
+      width: 155,
+      render: (time: string) => (
+        <Timestamp
+          value={time ? dayjs(time).format('YYYY-MM-DD HH:mm:ss') : ''}
+          empty="Not scheduled"
+        />
+      ),
     },
     {
-      title: intl.formatMessage({ id: 'pages.backup.jobList.actions' }),
+      title: '',
       key: 'action',
-      width: 150,
+      width: 132,
       fixed: 'right' as const,
-      render: (_, record) => (
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-          {record.status === 'enabled' ? (
-            <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.pause' })}>
+      render: (_, record) => {
+        const running = runningTasks.has(record.id) || record.lastExecution?.status === 'running';
+        return (
+          <Space size={2}>
+            {record.status === 'enabled' ? (
+              <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.pause' })}>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<PauseCircleOutlined />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    Modal.confirm({
+                      title: intl.formatMessage({ id: 'pages.backup.confirm.pauseTitle' }),
+                      content: intl.formatMessage({ id: 'pages.backup.confirm.pauseContent' }),
+                      okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
+                      cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
+                      onOk: () => toggleJobStatus(record.id, record.status),
+                    });
+                  }}
+                />
+              </Tooltip>
+            ) : (
+              <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.enable' })}>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<PlayCircleOutlined />}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    Modal.confirm({
+                      title: intl.formatMessage({ id: 'pages.backup.confirm.enableTitle' }),
+                      content: intl.formatMessage({ id: 'pages.backup.confirm.enableContent' }),
+                      okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
+                      cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
+                      onOk: () => toggleJobStatus(record.id, record.status),
+                    });
+                  }}
+                />
+              </Tooltip>
+            )}
+            {running ? (
+              <Tooltip title={intl.formatMessage({ id: 'pages.backup.status.running' })}>
+                <Button
+                  type="text"
+                  size="small"
+                  disabled
+                  icon={<SyncOutlined spin />}
+                  style={{ color: brand.primary }}
+                />
+              </Tooltip>
+            ) : (
+              <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.runNow' })}>
+                <Button
+                  type="text"
+                  size="small"
+                  icon={<CloudUploadOutlined />}
+                  disabled={record.status === 'paused'}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    Modal.confirm({
+                      title: intl.formatMessage({ id: 'pages.backup.confirm.runNowTitle' }),
+                      content: intl.formatMessage({ id: 'pages.backup.confirm.runNowContent' }),
+                      okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
+                      cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
+                      onOk: () => {
+                        flushSync(() => {
+                          setRunningTasks((prev) => new Set([...prev, record.id]));
+                        });
+                        runJobNow(record.id);
+                      },
+                    });
+                  }}
+                />
+              </Tooltip>
+            )}
+            <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.edit' })}>
               <Button
                 type="text"
-                icon={<PauseCircleOutlined />}
+                size="small"
+                icon={<EditOutlined />}
                 onClick={(e) => {
                   e.stopPropagation();
-                  Modal.confirm({
-                    title: intl.formatMessage({ id: 'pages.backup.confirm.pauseTitle' }),
-                    content: intl.formatMessage({ id: 'pages.backup.confirm.pauseContent' }),
-                    okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
-                    cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
-                    onOk: () => toggleJobStatus(record.id, record.status),
-                  });
+                  showEditJobModal(record.id);
                 }}
-                className="action-button"
               />
             </Tooltip>
-          ) : (
-            <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.enable' })}>
-              <Button
-                type="text"
-                icon={<PlayCircleOutlined />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  Modal.confirm({
-                    title: intl.formatMessage({ id: 'pages.backup.confirm.enableTitle' }),
-                    content: intl.formatMessage({ id: 'pages.backup.confirm.enableContent' }),
-                    okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
-                    cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
-                    onOk: () => toggleJobStatus(record.id, record.status),
-                  });
-                }}
-                className="action-button"
-              />
-            </Tooltip>
-          )}
-          {runningTasks.has(record.id) ||
-          (record.lastExecution && record.lastExecution.status === 'running') ? (
-            <Tooltip title={intl.formatMessage({ id: 'pages.backup.status.running' })}>
-              <Button
-                type="text"
-                icon={<SyncOutlined spin />}
-                disabled
-                className="action-button"
-                style={{ color: '#1890ff' }}
-              />
-            </Tooltip>
-          ) : (
-            <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.runNow' })}>
-              <Button
-                type="text"
-                icon={<CloudUploadOutlined />}
-                disabled={record.status === 'paused'}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  Modal.confirm({
-                    title: intl.formatMessage({ id: 'pages.backup.confirm.runNowTitle' }),
-                    content: intl.formatMessage({ id: 'pages.backup.confirm.runNowContent' }),
-                    okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
-                    cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
-                    onOk: () => {
-                      // 立即设置loading状态
-                      flushSync(() => {
-                        setRunningTasks((prev) => new Set([...prev, record.id]));
-                      });
-                      // 然后调用API
-                      runJobNow(record.id);
-                    },
-                  });
-                }}
-                className="action-button"
-              />
-            </Tooltip>
-          )}
-          <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.openGcs' })}>
-            <Button
-              type="text"
-              icon={<HistoryOutlined />}
-              onClick={(e) => {
-                e.stopPropagation();
-                viewJobHistory(record.id);
+            <Dropdown
+              trigger={['click']}
+              menu={{
+                items: [
+                  {
+                    key: 'history',
+                    icon: <HistoryOutlined />,
+                    label: intl.formatMessage({ id: 'pages.backup.tooltip.openGcs' }),
+                    onClick: () => viewJobHistory(record.id),
+                  },
+                  { type: 'divider' },
+                  {
+                    key: 'delete',
+                    danger: true,
+                    icon: <DeleteOutlined />,
+                    label: intl.formatMessage({ id: 'pages.backup.tooltip.delete' }),
+                    onClick: () =>
+                      Modal.confirm({
+                        title: intl.formatMessage({ id: 'pages.backup.confirm.deleteTitle' }),
+                        content: intl.formatMessage({ id: 'pages.backup.confirm.deleteContent' }),
+                        okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
+                        cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
+                        onOk: () => handleDeleteJob(record.id),
+                      }),
+                  },
+                ],
               }}
-              className="action-button"
-            />
-          </Tooltip>
-          <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.edit' })}>
-            <Button
-              type="text"
-              icon={<EditOutlined />}
-              onClick={(e) => {
-                e.stopPropagation();
-                showEditJobModal(record.id);
-              }}
-              style={{ padding: '4px 8px', lineHeight: '1' }}
-            />
-          </Tooltip>
-          <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.delete' })}>
-            <Button
-              type="text"
-              danger
-              icon={<DeleteOutlined />}
-              onClick={(e) => {
-                e.stopPropagation();
-                Modal.confirm({
-                  title: intl.formatMessage({ id: 'pages.backup.confirm.deleteTitle' }),
-                  content: intl.formatMessage({ id: 'pages.backup.confirm.deleteContent' }),
-                  okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
-                  cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
-                  onOk: () => handleDeleteJob(record.id),
-                });
-              }}
-              style={{ padding: '4px 8px', lineHeight: '1' }}
-            />
-          </Tooltip>
-        </div>
-      ),
+            >
+              <Button type="text" size="small" icon={<MoreOutlined />} />
+            </Dropdown>
+          </Space>
+        );
+      },
     },
   ];
 
@@ -2247,23 +2333,6 @@ const JobList: React.FC = () => {
       }
     }
   };
-
-  const handleReset = () => {
-    setSearchText('');
-    setFilteredJobs(jobs);
-    // 重置后聚焦回搜索框
-    if (searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
-  };
-
-  // 在组件加载后聚焦搜索框
-  useEffect(() => {
-    // Focus the search input after the component mounts
-    if (searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
-  }, []);
 
   // 刷新任务列表
   const handleRefresh = async () => {
@@ -2919,34 +2988,21 @@ const JobList: React.FC = () => {
   `;
 
   return (
-    <div className="job-list-container">
+    <div className="job-list-container" style={{ padding: '20px 24px 32px' }}>
       <style>{tableStyles}</style>
-      <Card
+      <PageHeader
         title={intl.formatMessage({ id: 'pages.backup.jobList.title' })}
-        extra={
-          <Space>
-            <Input
-              ref={searchInputRef}
-              placeholder={intl.formatMessage({ id: 'pages.backup.jobList.search.placeholder' })}
-              value={searchText}
-              onChange={handleSearchChange}
-              onKeyDown={handleKeyDown}
-              style={{ width: 150 }}
-              suffix={
-                searchText ? <CloseCircleOutlined onClick={handleReset} /> : <SearchOutlined />
-              }
-            />
-            <Button onClick={handleReset}>
-              {intl.formatMessage({ id: 'pages.backup.jobList.search.reset' })}
-            </Button>
-            <Button icon={<ReloadOutlined />} onClick={handleRefresh}>
+        description="Scheduled exports of source data to object storage, with the result of the last run of each."
+        actions={
+          <>
+            <Button icon={<ReloadOutlined />} onClick={handleRefresh} loading={loading}>
               {intl.formatMessage({ id: 'pages.backup.jobList.refresh' })}
             </Button>
             <Popover
               content={<ColumnSelectionContent />}
               title={intl.formatMessage({ id: 'pages.backup.jobList.columns' })}
               trigger="click"
-              placement="bottomLeft"
+              placement="bottomRight"
               overlayClassName="column-selection-popover"
             >
               <Button icon={<SettingOutlined />}>
@@ -2956,32 +3012,90 @@ const JobList: React.FC = () => {
             <Button type="primary" icon={<PlusOutlined />} onClick={showCreateJobModal}>
               {intl.formatMessage({ id: 'pages.backup.jobList.createButton' })}
             </Button>
-          </Space>
+          </>
         }
+      />
+
+      <StatRow
+        items={[
+          { label: 'Workflows', value: jobs.length },
+          {
+            label: 'Enabled',
+            value: jobs.filter((job) => job.status === 'enabled').length,
+            tone: 'success',
+          },
+          {
+            label: 'Last run failed',
+            value: jobs.filter((job) => job.lastExecution?.status === 'failed').length,
+            tone: jobs.some((job) => job.lastExecution?.status === 'failed') ? 'danger' : 'neutral',
+          },
+          {
+            label: 'Never run',
+            value: jobs.filter((job) => !job.lastExecution?.status).length,
+          },
+        ]}
+      />
+
+      <div
+        style={{
+          background: brand.surface,
+          border: `1px solid ${brand.line}`,
+          borderRadius: 12,
+          boxShadow: shadow.card,
+          overflow: 'hidden',
+        }}
       >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '12px 16px',
+            borderBottom: `1px solid ${brand.lineSoft}`,
+          }}
+        >
+          <span style={{ fontSize: 13, color: brand.muted }}>
+            {filteredJobs.length === jobs.length
+              ? `${jobs.length} workflow${jobs.length === 1 ? '' : 's'}`
+              : `${filteredJobs.length} of ${jobs.length} workflows`}
+          </span>
+          <Input
+            ref={searchInputRef}
+            allowClear
+            placeholder={intl.formatMessage({ id: 'pages.backup.jobList.search.placeholder' })}
+            value={searchText}
+            onChange={handleSearchChange}
+            onKeyDown={handleKeyDown}
+            prefix={<SearchOutlined style={{ color: brand.faint }} />}
+            style={{ width: 300 }}
+          />
+        </div>
+
         <Table
           columns={getVisibleColumns()}
           dataSource={filteredJobs}
           rowKey="id"
           loading={loading}
-          pagination={{ pageSize: 10 }}
-          scroll={{ x: 1650, y: 500 }}
-          bordered
+          pagination={filteredJobs.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
+          scroll={{ x: 1420 }}
           sticky
           className="backup-table"
-          onRow={(record) => ({
-            onClick: (e) => {
-              // 如果点击来自按钮，不做任何处理
-              if ((e.target as HTMLElement).closest('button')) {
-                return;
-              }
-
-              // 可以在这里添加行点击事件处理
-              console.log('Row clicked:', record.id);
-            },
-          })}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  jobs.length === 0
+                    ? 'No backup workflow has been created yet'
+                    : 'No workflow matches this search'
+                }
+                style={{ padding: '36px 0' }}
+              />
+            ),
+          }}
         />
-      </Card>
+      </div>
 
       {/* 创建/编辑任务表单 - 使用StepsForm替换原来的Modal+Tabs结构 */}
       <StepsForm

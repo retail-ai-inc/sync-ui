@@ -1,30 +1,32 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Card,
   Button,
-  Table,
-  Space,
-  message,
-  Modal,
-  Tag,
-  Input,
   Dropdown,
-  Menu,
-  Checkbox,
+  Empty,
+  Input,
+  Modal,
+  Segmented,
+  Space,
+  Table,
   Tooltip,
+  message,
 } from 'antd';
 import {
-  PlusOutlined,
-  RedoOutlined,
-  SettingOutlined,
-  PoweroffOutlined,
-  PlayCircleOutlined,
-  EditOutlined,
   DeleteOutlined,
+  EditOutlined,
+  MoreOutlined,
+  PlayCircleOutlined,
+  PlusOutlined,
+  PoweroffOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+  SettingOutlined,
 } from '@ant-design/icons';
 import AddSync from './AddSync';
 import { fetchSyncList, startSync, stopSync, deleteSyncTask } from '@/services/ant-design-pro/sync';
 import { useAccess } from '@umijs/max';
+import { EngineTag, PageHeader, Route, StatRow, StatusBadge, Timestamp } from '@/components/ui';
+import { brand, shadow } from '@/theme';
 
 interface SyncConn {
   host?: string;
@@ -58,403 +60,433 @@ interface SyncItem {
   }[];
 }
 
-const statusColorMap: Record<string, string> = {
-  Running: 'green',
-  Stopped: 'default',
-  Error: 'red',
-};
+const optionalColumns = [
+  { key: 'lastRunTime', label: 'Last run' },
+  { key: 'objects', label: 'Objects' },
+];
+
+/** What the task replicates: the tables it names, or the whole database. */
+function scopeOf(record: SyncItem): string {
+  const named = (record.mappings || []).reduce(
+    (total, mapping) => total + (mapping.tables?.length || 0),
+    0,
+  );
+  if (named > 0) return `${named} table${named > 1 ? 's' : ''}`;
+  return 'Whole database';
+}
+
+function databaseOf(
+  engine: string,
+  conn?: SyncConn,
+  mapping?: SyncItem['mappings'],
+): string | undefined {
+  const named = mapping?.[0];
+  const database = conn?.database || named?.sourceDatabase || named?.sourceSchema;
+  if (!database) return undefined;
+  // A Redis database is a number, and a bare "0" under a host reads as nothing.
+  return (engine || '').toLowerCase() === 'redis' ? `db${database}` : database;
+}
 
 const SyncList: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [syncList, setSyncList] = useState<SyncItem[]>([]);
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<SyncItem | null>(null);
-
-  // Query
   const [searchValue, setSearchValue] = useState('');
+  const [statusFilter, setStatusFilter] = useState<string>('All');
+  const [extraColumns, setExtraColumns] = useState<string[]>(['lastRunTime']);
 
-  // Controlling displayed columns
-  const [displayColumns, setDisplayColumns] = useState<string[]>([
-    'id',
-    'taskName',
-    'sourceType',
-    'source',
-    'target',
-    'status',
-    'lastUpdateTime',
-    'lastRunTime',
-    'action',
-  ]);
-
-  const searchInputRef = useRef<any>(null);
   const access = useAccess();
   const isGuest = !access.canAdmin;
+  const guestNote = isGuest ? 'A guest account cannot change tasks' : undefined;
 
-  // Load data
   const loadData = async () => {
     setLoading(true);
     try {
       const res = await fetchSyncList();
       if (res.success) {
-        console.log('res.data =>', res.data);
         setSyncList(res.data || []);
       }
     } catch (error) {
       message.error('Failed to load data');
     }
     setLoading(false);
-    if (searchInputRef.current) {
-      searchInputRef.current.blur();
-    }
   };
 
   useEffect(() => {
     loadData();
-
-    // Focus the search input after the component mounts
-    if (searchInputRef.current) {
-      searchInputRef.current.focus();
-    }
   }, []);
 
-  // Start task
-  const handleStart = async (record: SyncItem) => {
+  const confirm = (
+    title: string,
+    record: SyncItem,
+    okText: string,
+    danger: boolean,
+    run: () => Promise<void>,
+  ) => {
     Modal.confirm({
-      title: 'Confirm to start this sync task?',
-      content: record.taskName ? `Task Name: ${record.taskName}` : undefined,
-      onOk: async () => {
-        try {
-          const res = await startSync(record.id);
-          if (res.success) {
-            message.success(res.data.msg);
-            loadData();
-          } else {
-            message.error('Start failed');
-          }
-        } catch (err) {
+      title,
+      content: record.taskName ? (
+        <span style={{ color: brand.muted }}>
+          Task <strong style={{ color: brand.ink }}>{record.taskName}</strong> (#{record.id})
+        </span>
+      ) : undefined,
+      okText,
+      okButtonProps: { danger },
+      cancelText: 'Cancel',
+      onOk: run,
+    });
+  };
+
+  const handleStart = (record: SyncItem) =>
+    confirm('Start this sync task?', record, 'Start', false, async () => {
+      try {
+        const res = await startSync(record.id);
+        if (res.success) {
+          message.success(res.data.msg);
+          loadData();
+        } else {
           message.error('Start failed');
         }
-      },
+      } catch (err) {
+        message.error('Start failed');
+      }
     });
-  };
 
-  // Stop task
-  const handleStop = async (record: SyncItem) => {
-    Modal.confirm({
-      title: 'Confirm to stop this sync task?',
-      content: record.taskName ? `Task Name: ${record.taskName}` : undefined,
-      onOk: async () => {
-        try {
-          const res = await stopSync(record.id);
-          if (res.success) {
-            message.success(res.data.msg);
-            loadData();
-          } else {
-            message.error('Stop failed');
-          }
-        } catch (err) {
+  const handleStop = (record: SyncItem) =>
+    confirm('Stop this sync task?', record, 'Stop', true, async () => {
+      try {
+        const res = await stopSync(record.id);
+        if (res.success) {
+          message.success(res.data.msg);
+          loadData();
+        } else {
           message.error('Stop failed');
         }
-      },
+      } catch (err) {
+        message.error('Stop failed');
+      }
     });
-  };
 
-  // Edit
+  const handleDelete = (record: SyncItem) =>
+    confirm('Delete this sync task?', record, 'Delete', true, async () => {
+      try {
+        const res = await deleteSyncTask(record.id);
+        if (res.success) {
+          message.success('Deleted successfully');
+          loadData();
+        } else {
+          message.error('Deletion failed');
+        }
+      } catch (err) {
+        message.error('Deletion failed');
+      }
+    });
+
   const handleEdit = (record: SyncItem) => {
     setEditingRecord(record);
     setAddModalOpen(true);
   };
 
-  // Delete
-  const handleDelete = async (record: SyncItem) => {
-    Modal.confirm({
-      title: 'Confirm to delete this sync task?',
-      content: record.taskName ? `Task Name: ${record.taskName}` : undefined,
-      onOk: async () => {
-        try {
-          const res = await deleteSyncTask(record.id);
-          if (res.success) {
-            message.success('Deleted successfully');
-            loadData();
-          } else {
-            message.error('Deletion failed');
-          }
-        } catch (err) {
-          message.error('Deletion failed');
-        }
-      },
+  const counts = useMemo(() => {
+    const by = (name: string) =>
+      syncList.filter((item) => (item.status || '').toLowerCase() === name).length;
+    return {
+      total: syncList.length,
+      running: by('running'),
+      stopped: by('stopped'),
+      error: by('error'),
+    };
+  }, [syncList]);
+
+  const filteredData = useMemo(() => {
+    const kw = searchValue.trim().toLowerCase();
+    return (syncList || []).filter((item) => {
+      const matchesStatus =
+        statusFilter === 'All' || (item.status || '').toLowerCase() === statusFilter.toLowerCase();
+      if (!matchesStatus) return false;
+      if (!kw) return true;
+      return (
+        (item.taskName || '').toLowerCase().includes(kw) ||
+        (item.sourceType || '').toLowerCase().includes(kw) ||
+        (item.sourceConn?.host || '').toLowerCase().includes(kw) ||
+        (item.targetConn?.host || '').toLowerCase().includes(kw) ||
+        String(item.id) === kw
+      );
     });
-  };
-
-  // Search
-  const handleSearchChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setSearchValue(e.target.value);
-  };
-
-  const handleSearch = () => {
-    message.info(`Search keyword: ${searchValue}`);
-  };
-
-  const handleReset = () => {
-    setSearchValue('');
-  };
-
-  // Toggle column
-  const handleToggleColumn = (key: string, checked: boolean) => {
-    setDisplayColumns((prev) => {
-      if (checked) {
-        return [...prev, key];
-      }
-      return prev.filter((colKey) => colKey !== key);
-    });
-  };
+  }, [syncList, searchValue, statusFilter]);
 
   const columns = [
     {
-      title: 'ID',
-      dataIndex: 'id',
-      key: 'id',
-      width: 60,
-    },
-    {
-      title: 'Task Name',
+      title: 'Task',
       dataIndex: 'taskName',
       key: 'taskName',
-      ellipsis: true,
-      width: 150,
-      render: (text: string) => (
-        <Tooltip title={text}>
-          <span>{text}</span>
-        </Tooltip>
+      width: 260,
+      render: (_: any, record: SyncItem) => (
+        <div style={{ minWidth: 0 }}>
+          <div
+            style={{
+              fontWeight: 570,
+              color: brand.ink,
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {record.taskName || `Task ${record.id}`}
+          </div>
+          <div style={{ marginTop: 2, fontSize: 12, color: brand.faint }}>
+            #{record.id} · {scopeOf(record)}
+          </div>
+        </div>
       ),
     },
     {
-      title: 'Source Type',
+      title: 'Engine',
       dataIndex: 'sourceType',
       key: 'sourceType',
-      width: 150,
+      width: 130,
+      render: (value: string) => <EngineTag engine={value} />,
     },
     {
-      title: 'Source',
-      dataIndex: 'source',
-      key: 'source',
-      ellipsis: true,
-      width: 150,
-      render: (_: any, record: SyncItem) => {
-        const text = record.sourceConn?.host || '';
-        return (
-          <Tooltip title={text}>
-            <span>{text}</span>
-          </Tooltip>
-        );
-      },
-    },
-    {
-      title: 'Target',
-      dataIndex: 'target',
-      key: 'target',
-      ellipsis: true,
-      width: 150,
-      render: (_: any, record: SyncItem) => {
-        const text = record.targetConn?.host || '';
-        return (
-          <Tooltip title={text}>
-            <span>{text}</span>
-          </Tooltip>
-        );
-      },
+      title: 'Replicating',
+      key: 'route',
+      render: (_: any, record: SyncItem) => (
+        <Route
+          from={record.sourceConn?.host}
+          to={record.targetConn?.host}
+          fromSub={databaseOf(record.sourceType, record.sourceConn, record.mappings)}
+          toSub={databaseOf(record.sourceType, record.targetConn, record.mappings)}
+        />
+      ),
     },
     {
       title: 'Status',
       dataIndex: 'status',
       key: 'status',
-      width: 100,
-      render: (_: any, record: SyncItem) => {
-        return <Tag color={statusColorMap[record.status] || 'default'}>{record.status}</Tag>;
-      },
+      width: 120,
+      render: (value: string) => (
+        <StatusBadge status={value} pulse={(value || '').toLowerCase() === 'running'} />
+      ),
     },
     {
-      title: 'Last Update Time',
+      title: 'Updated',
       dataIndex: 'lastUpdateTime',
       key: 'lastUpdateTime',
-      width: 200,
+      width: 170,
+      render: (value: string) => <Timestamp value={value} empty="—" />,
     },
     {
-      title: 'Last Run Time',
+      title: 'Last run',
       dataIndex: 'lastRunTime',
       key: 'lastRunTime',
-      width: 150,
+      width: 170,
+      render: (value: string) => <Timestamp value={value} />,
     },
     {
-      title: 'Action',
+      title: 'Objects',
+      key: 'objects',
+      width: 140,
+      render: (_: any, record: SyncItem) => (
+        <span style={{ fontSize: 13, color: brand.body }}>{scopeOf(record)}</span>
+      ),
+    },
+    {
+      title: '',
       key: 'action',
       fixed: 'right' as const,
-      width: 150,
-      render: (_: any, record: SyncItem) => (
-        <Space>
-          {record.status === 'Running' ? (
-            <Tooltip title="Stop">
+      width: 108,
+      render: (_: any, record: SyncItem) => {
+        const running = (record.status || '').toLowerCase() === 'running';
+        return (
+          <Space size={2}>
+            <Tooltip title={guestNote ?? (running ? 'Stop' : 'Start')}>
               <Button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleStop(record);
-                }}
-                danger
-                size="small"
-                type="text"
-                icon={<PoweroffOutlined />}
-                disabled={isGuest}
-                title={isGuest ? 'Guest用户无权操作' : ''}
-              />
-            </Tooltip>
-          ) : (
-            <Tooltip title="Start">
-              <Button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleStart(record);
-                }}
                 type="text"
                 size="small"
-                icon={<PlayCircleOutlined />}
+                danger={running}
                 disabled={isGuest}
-                title={isGuest ? 'Guest用户无权操作' : ''}
+                icon={running ? <PoweroffOutlined /> : <PlayCircleOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  (running ? handleStop : handleStart)(record);
+                }}
               />
             </Tooltip>
-          )}
-          <Tooltip title="Edit">
-            <Button
-              onClick={(e) => {
-                e.stopPropagation();
-                handleEdit(record);
-              }}
-              type="text"
-              size="small"
-              icon={<EditOutlined />}
+            <Tooltip title={guestNote ?? 'Edit'}>
+              <Button
+                type="text"
+                size="small"
+                disabled={isGuest}
+                icon={<EditOutlined />}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleEdit(record);
+                }}
+              />
+            </Tooltip>
+            <Dropdown
+              trigger={['click']}
               disabled={isGuest}
-              title={isGuest ? 'Guest用户无权操作' : ''}
-            />
-          </Tooltip>
-          <Tooltip title="Delete">
-            <Button
-              type="text"
-              danger
-              onClick={(e) => {
-                e.stopPropagation();
-                handleDelete(record);
+              menu={{
+                items: [
+                  {
+                    key: 'delete',
+                    danger: true,
+                    icon: <DeleteOutlined />,
+                    label: 'Delete task',
+                    onClick: () => handleDelete(record),
+                  },
+                ],
               }}
-              size="small"
-              icon={<DeleteOutlined />}
-              disabled={isGuest}
-              title={isGuest ? 'Guest用户无权操作' : ''}
-            />
-          </Tooltip>
-        </Space>
-      ),
+            >
+              <Button type="text" size="small" disabled={isGuest} icon={<MoreOutlined />} />
+            </Dropdown>
+          </Space>
+        );
+      },
     },
   ];
 
-  // Only show chosen columns
-  const displayedColumns = columns.filter((col) => displayColumns.includes(col.key as string));
-
-  // Simple front-end filter
-  const filteredData = (syncList || []).filter((item) => {
-    const kw = searchValue.toLowerCase();
-    return (
-      (item.taskName || '').toLowerCase().includes(kw) ||
-      (item.sourceType || '').toLowerCase().includes(kw) ||
-      (item.sourceConn?.host || '').toLowerCase().includes(kw) ||
-      (item.targetConn?.host || '').toLowerCase().includes(kw)
-    );
+  const visibleColumns = columns.filter((col) => {
+    const key = col.key as string;
+    if (optionalColumns.some((c) => c.key === key)) return extraColumns.includes(key);
+    return true;
   });
 
   return (
-    <>
-      <Card
-        title="Data Sync Tasks"
-        extra={
-          <Space>
-            <Input
-              ref={searchInputRef}
-              placeholder="Search keyword"
-              value={searchValue}
-              onChange={handleSearchChange}
-              style={{ width: 150 }}
-            />
-            <Button onClick={handleSearch}>Search</Button>
-            <Button onClick={handleReset}>Reset</Button>
-
-            <Button icon={<RedoOutlined />} onClick={() => loadData()}>
+    <div style={{ padding: '20px 24px 32px' }}>
+      <PageHeader
+        title="Sync tasks"
+        description="Every replication task this deployment runs, the pair of endpoints it copies between, and whether it is running right now."
+        actions={
+          <>
+            <Button icon={<ReloadOutlined />} onClick={loadData} loading={loading}>
               Refresh
             </Button>
-
             <Dropdown
-              overlay={
-                <Menu>
-                  {columns.map((col) => (
-                    <Menu.Item key={col.key}>
-                      <Checkbox
-                        checked={displayColumns.includes(col.key as string)}
-                        onChange={(e) => handleToggleColumn(col.key as string, e.target.checked)}
-                      >
-                        {col.title}
-                      </Checkbox>
-                    </Menu.Item>
-                  ))}
-                </Menu>
-              }
-              placement="bottomLeft"
+              trigger={['click']}
+              menu={{
+                items: optionalColumns.map((col) => ({
+                  key: col.key,
+                  label: col.label,
+                })),
+                selectable: true,
+                multiple: true,
+                selectedKeys: extraColumns,
+                onSelect: ({ key }) => setExtraColumns((prev) => [...prev, key]),
+                onDeselect: ({ key }) => setExtraColumns((prev) => prev.filter((k) => k !== key)),
+              }}
             >
               <Button icon={<SettingOutlined />}>Columns</Button>
             </Dropdown>
-
-            <Button
-              icon={<PlusOutlined />}
-              type="primary"
-              onClick={() => {
-                setEditingRecord(null);
-                setAddModalOpen(true);
-              }}
-              disabled={isGuest}
-              title={isGuest ? 'Guest用户无权操作' : ''}
-            >
-              Add new sync task
-            </Button>
-          </Space>
+            <Tooltip title={guestNote}>
+              <Button
+                type="primary"
+                icon={<PlusOutlined />}
+                disabled={isGuest}
+                onClick={() => {
+                  setEditingRecord(null);
+                  setAddModalOpen(true);
+                }}
+              >
+                New task
+              </Button>
+            </Tooltip>
+          </>
         }
+      />
+
+      <StatRow
+        items={[
+          { label: 'Tasks', value: counts.total },
+          { label: 'Running', value: counts.running, tone: 'success' },
+          { label: 'Stopped', value: counts.stopped, tone: counts.stopped ? 'warning' : 'neutral' },
+          { label: 'In error', value: counts.error, tone: counts.error ? 'danger' : 'neutral' },
+        ]}
+      />
+
+      <div
+        style={{
+          background: brand.surface,
+          border: `1px solid ${brand.line}`,
+          borderRadius: 12,
+          boxShadow: shadow.card,
+          overflow: 'hidden',
+        }}
       >
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            padding: '12px 16px',
+            borderBottom: `1px solid ${brand.lineSoft}`,
+            flexWrap: 'wrap',
+          }}
+        >
+          <Segmented
+            value={statusFilter}
+            onChange={(value) => setStatusFilter(String(value))}
+            options={[
+              { label: `All (${counts.total})`, value: 'All' },
+              { label: `Running (${counts.running})`, value: 'Running' },
+              { label: `Stopped (${counts.stopped})`, value: 'Stopped' },
+              { label: `Error (${counts.error})`, value: 'Error' },
+            ]}
+          />
+          <Input
+            allowClear
+            value={searchValue}
+            onChange={(e) => setSearchValue(e.target.value)}
+            prefix={<SearchOutlined style={{ color: brand.faint }} />}
+            placeholder="Search by name, engine or host"
+            style={{ width: 300 }}
+          />
+        </div>
+
         <Table
           dataSource={filteredData}
-          columns={displayedColumns}
+          columns={visibleColumns}
           rowKey={(record) => record.id}
           loading={loading}
           pagination={false}
-          scroll={{ x: 1200, y: 500 }}
+          scroll={{ x: 1080 }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description={
+                  syncList.length === 0
+                    ? 'No sync task has been created yet'
+                    : 'No task matches this filter'
+                }
+                style={{ padding: '36px 0' }}
+              />
+            ),
+          }}
         />
+      </div>
 
-        <Modal
-          title={editingRecord ? 'Edit Data Sync Configuration' : 'Add Data Sync Configuration'}
-          open={addModalOpen}
-          footer={null}
-          onCancel={() => setAddModalOpen(false)}
-          destroyOnClose
-          width={800}
-        >
-          <AddSync
-            record={editingRecord || undefined}
-            onSuccess={() => {
-              setAddModalOpen(false);
-              setEditingRecord(null);
-              loadData();
-            }}
-            onCancel={() => {
-              setAddModalOpen(false);
-              setEditingRecord(null);
-            }}
-          />
-        </Modal>
-      </Card>
-    </>
+      {/* AddSync brings its own dialog, so wrapping it in another one stacked
+          two dialogs on top of each other — the outer title showed behind the
+          inner one. */}
+      {addModalOpen ? (
+        <AddSync
+          record={editingRecord || undefined}
+          onSuccess={() => {
+            setAddModalOpen(false);
+            setEditingRecord(null);
+            loadData();
+          }}
+          onCancel={() => {
+            setAddModalOpen(false);
+            setEditingRecord(null);
+          }}
+        />
+      ) : null}
+    </div>
   );
 };
 

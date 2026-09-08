@@ -1,94 +1,41 @@
-import { Footer } from '@/components';
 import { login } from '@/services/ant-design-pro/user';
-import { UserOutlined, LockOutlined, GoogleOutlined } from '@ant-design/icons';
-import { LoginForm, ProFormCheckbox, ProFormText } from '@ant-design/pro-components';
-import { FormattedMessage, Helmet, history, SelectLang, useIntl, useModel } from '@umijs/max';
-import { Alert, message, Button } from 'antd';
-import { createStyles } from 'antd-style';
-import React, { useState, useEffect } from 'react';
+import { getOAuthConfig } from '@/services/ant-design-pro/oauth';
+import { GoogleOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
+import { FormattedMessage, Helmet, history, useIntl, useModel } from '@umijs/max';
+import { Alert, Button, Checkbox, Divider, Form, Input, message } from 'antd';
+import React, { useEffect, useState } from 'react';
 import { flushSync } from 'react-dom';
 import Settings from '../../../../config/defaultSettings';
-import { getOAuthConfig } from '@/services/ant-design-pro/oauth';
+import { brand, sans } from '@/theme';
 
-const useStyles = createStyles(({ token }) => {
-  return {
-    action: {
-      marginLeft: '8px',
-      color: 'rgba(0, 0, 0, 0.2)',
-      fontSize: '24px',
-      verticalAlign: 'middle',
-      cursor: 'pointer',
-      transition: 'color 0.3s',
-      '&:hover': {
-        color: token.colorPrimaryActive,
-      },
-    },
-    lang: {
-      width: 42,
-      height: 42,
-      lineHeight: '42px',
-      position: 'fixed',
-      right: 16,
-      borderRadius: token.borderRadius,
-      ':hover': {
-        backgroundColor: token.colorBgTextHover,
-      },
-    },
-    container: {
-      display: 'flex',
-      flexDirection: 'column',
-      height: '100vh',
-      overflow: 'auto',
-      backgroundImage:
-        "url('https://mdn.alipayobjects.com/yuyan_qk0oxh/afts/img/V-_oS6r-i7wAAAAAAAAAAAAAFl94AQBr')",
-      backgroundSize: '100% 100%',
-    },
-  };
-});
+/**
+ * Signing in.
+ *
+ * The page is two halves: what this thing is on the left, the form on the
+ * right. The old one centred a form on a stock illustration and said nothing
+ * about the product, which for a console somebody reaches for during a
+ * failover is the wrong half to leave out.
+ */
 
-const Lang = () => {
-  const { styles } = useStyles();
-
-  return (
-    <div className={styles.lang} data-lang>
-      {SelectLang && <SelectLang />}
-    </div>
-  );
-};
-
-const LoginMessage: React.FC<{
-  content: string;
-}> = ({ content }) => {
-  return (
-    <div tabIndex={-1} aria-hidden="true">
-      <Alert
-        style={{
-          marginBottom: 24,
-        }}
-        message={content}
-        type="error"
-        showIcon
-      />
-    </div>
-  );
-};
+const highlights = [
+  'Continuous replication between regions, for MongoDB, MySQL, PostgreSQL and Redis',
+  'Positions kept on disk, so a stopped task resumes instead of copying again',
+  'Scheduled exports to object storage, with the result of every run',
+];
 
 const Login: React.FC = () => {
   const [userLoginState, setUserLoginState] = useState<API.LoginResult>({});
   const [googleConfigLoaded, setGoogleConfigLoaded] = useState<boolean>(false);
   const [googleConfig, setGoogleConfig] = useState<API.OAuthConfigResponse['data'] | null>(null);
+  const [submitting, setSubmitting] = useState<boolean>(false);
   const { initialState, setInitialState } = useModel('@@initialState');
-  const { styles } = useStyles();
   const intl = useIntl();
   const [oauthEnabled, setOauthEnabled] = useState<boolean>(false);
 
-  // 获取 Google OAuth 配置
   useEffect(() => {
     const loadGoogleConfig = async () => {
       try {
-        // 直接使用getOAuthConfig获取配置和状态
         const response = await getOAuthConfig();
-        // 检查是否启用OAuth
         const enabled =
           response.success &&
           (response.data?.enabled !== undefined
@@ -96,7 +43,6 @@ const Login: React.FC = () => {
             : !!response.data?.clientId);
         setOauthEnabled(enabled);
 
-        // 如果启用了，设置配置
         if (enabled && response.data && 'clientId' in response.data) {
           setGoogleConfig(response.data);
           setGoogleConfigLoaded(true);
@@ -104,7 +50,6 @@ const Login: React.FC = () => {
           setGoogleConfigLoaded(false);
         }
       } catch (error) {
-        console.error('加载Google登录配置失败:', error);
         setGoogleConfigLoaded(false);
       }
     };
@@ -125,169 +70,217 @@ const Login: React.FC = () => {
   };
 
   const handleSubmit = async (values: API.LoginParams) => {
+    setSubmitting(true);
     try {
-      // 登录
       const msg = await login({ ...values, type: 'account' });
       if (msg.status === 'ok') {
-        const defaultLoginSuccessMessage = intl.formatMessage({
-          id: 'pages.login.success',
-        });
-        message.success(defaultLoginSuccessMessage);
+        message.success(intl.formatMessage({ id: 'pages.login.success' }));
         await fetchUserInfo();
         const urlParams = new URL(window.location.href).searchParams;
         history.push(urlParams.get('redirect') || '/');
         return;
       }
-      console.log(msg);
-      // 如果失败去设置用户错误信息
       setUserLoginState(msg);
     } catch (error) {
-      const defaultLoginFailureMessage = intl.formatMessage({
-        id: 'pages.login.failure',
-      });
-      console.log(error);
-      message.error(defaultLoginFailureMessage);
+      message.error(intl.formatMessage({ id: 'pages.login.failure' }));
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleGoogleLogin = () => {
     try {
       if (!googleConfig) {
-        throw new Error('Google配置未加载');
+        throw new Error('Google configuration is not loaded');
       }
       const authUrl = `${googleConfig.authUri}?client_id=${
         googleConfig.clientId
-      }&redirect_uri=${encodeURIComponent(googleConfig.redirectUri)}&scope=${googleConfig.scopes.join(
-        ' ',
-      )}&response_type=code`;
-
-      console.log('重定向到Google授权页面');
+      }&redirect_uri=${encodeURIComponent(
+        googleConfig.redirectUri,
+      )}&scope=${googleConfig.scopes.join(' ')}&response_type=code`;
       window.location.href = authUrl;
     } catch (error) {
-      message.error('获取Google登录配置失败');
-      console.error('获取Google配置错误:', error);
+      message.error('Could not read the Google sign-in configuration');
     }
   };
 
   const { status } = userLoginState;
 
-  console.log('Current locale:', intl.locale);
-
   return (
-    <div className={styles.container}>
+    <div
+      style={{
+        display: 'flex',
+        minHeight: '100vh',
+        fontFamily: sans,
+        background: brand.surface,
+      }}
+    >
       <Helmet>
         <title>
-          {intl.formatMessage({
-            id: 'menu.login',
-          })}
+          {intl.formatMessage({ id: 'menu.login' })}
           {Settings.title && ` - ${Settings.title}`}
         </title>
       </Helmet>
-      <Lang />
-      <div
+
+      {/* The half that says what this is. */}
+      <aside
         style={{
-          flex: '1',
-          padding: '32px 0',
+          flex: '1 1 0',
+          display: 'flex',
+          flexDirection: 'column',
+          justifyContent: 'space-between',
+          padding: '48px 56px',
+          color: '#e2e8f5',
+          background:
+            'radial-gradient(1100px 520px at 8% -10%, #1e3a8a 0%, rgba(30,58,138,0) 55%), linear-gradient(155deg, #0b1220 0%, #101a30 52%, #0b1220 100%)',
         }}
+        className="login-brand-panel"
       >
-        <LoginForm
-          contentStyle={{
-            minWidth: 280,
-            maxWidth: '75vw',
-          }}
-          logo={<img alt="logo" src="/logo.svg" />}
-          title="Sync Data Platform"
-          subTitle={intl.formatMessage({ id: 'pages.layouts.userLayout.title' })}
-          submitter={{
-            searchConfig: {
-              submitText: intl.formatMessage({ id: 'pages.login.submit' }, { locale: 'en-US' }),
-            },
-          }}
-          initialValues={{
-            autoLogin: true,
-          }}
-          onFinish={async (values) => {
-            await handleSubmit(values as API.LoginParams);
-          }}
-        >
-          {status === 'error' && (
-            <LoginMessage
-              content={intl.formatMessage({
-                id: 'pages.login.accountLogin.errorMessage',
-              })}
-            />
-          )}
-          <ProFormText
-            name="username"
-            fieldProps={{
-              size: 'large',
-              prefix: <UserOutlined />,
-              onKeyDown: (e) => {
-                if (e.key === 'Tab') {
-                  // 获取密码输入框并强制聚焦
-                  const passwordInput = document.querySelector('input[type="password"]');
-                  if (passwordInput) {
-                    e.preventDefault();
-                    (passwordInput as HTMLElement).focus();
-                  }
-                }
-              },
-            }}
-            placeholder={intl.formatMessage({
-              id: 'pages.login.username.placeholder',
-            })}
-            rules={[
-              {
-                required: true,
-                message: <FormattedMessage id="pages.login.username.required" />,
-              },
-            ]}
-          />
-          <ProFormText.Password
-            name="password"
-            fieldProps={{
-              size: 'large',
-              prefix: <LockOutlined />,
-            }}
-            placeholder={intl.formatMessage({
-              id: 'pages.login.password.placeholder',
-            })}
-            rules={[
-              {
-                required: true,
-                message: <FormattedMessage id="pages.login.password.required" />,
-              },
-            ]}
-          />
-          <div
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          <img src="/logo.svg" alt="Sync" style={{ width: 30, height: 30 }} />
+          <span style={{ fontSize: 17, fontWeight: 650, color: '#fff', letterSpacing: '-0.01em' }}>
+            Sync
+          </span>
+        </div>
+
+        <div style={{ maxWidth: 520 }}>
+          <h1
             style={{
-              marginBottom: 24,
+              margin: 0,
+              fontSize: 34,
+              lineHeight: 1.2,
+              fontWeight: 660,
+              letterSpacing: '-0.03em',
+              color: '#fff',
             }}
           >
-            <ProFormCheckbox noStyle name="autoLogin">
-              <FormattedMessage id="pages.login.rememberMe" />
-            </ProFormCheckbox>
-            <a
-              style={{
-                float: 'right',
-              }}
-            ></a>
-          </div>
+            Replication and backups,
+            <br />
+            in one console.
+          </h1>
+          <ul style={{ margin: '28px 0 0', padding: 0, display: 'grid', gap: 14 }}>
+            {highlights.map((line) => (
+              <li key={line} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
+                <span
+                  style={{
+                    marginTop: 7,
+                    width: 6,
+                    height: 6,
+                    flex: '0 0 auto',
+                    borderRadius: 999,
+                    background: '#60a5fa',
+                  }}
+                />
+                <span style={{ fontSize: 14, lineHeight: 1.65, color: '#b9c4da' }}>{line}</span>
+              </li>
+            ))}
+          </ul>
+        </div>
 
-          {googleConfigLoaded && oauthEnabled && (
-            <div style={{ marginBottom: 24, textAlign: 'center' }}>
-              <Button
-                icon={<GoogleOutlined />}
-                style={{ width: '100%', marginTop: 16 }}
-                onClick={handleGoogleLogin}
-              >
+        <div style={{ fontSize: 12, color: '#7c8aa5' }}>
+          Tokyo → Osaka · disaster recovery for regional failover
+        </div>
+      </aside>
+
+      {/* The half that signs you in. */}
+      <main
+        style={{
+          flex: '0 0 clamp(380px, 42%, 560px)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          padding: '48px 40px',
+        }}
+      >
+        <div style={{ width: '100%', maxWidth: 340 }}>
+          <h2
+            style={{
+              margin: 0,
+              fontSize: 22,
+              fontWeight: 650,
+              letterSpacing: '-0.02em',
+              color: brand.ink,
+            }}
+          >
+            Sign in
+          </h2>
+          <p style={{ margin: '6px 0 24px', fontSize: 13.5, color: brand.muted }}>
+            {intl.formatMessage({ id: 'pages.layouts.userLayout.title' })}
+          </p>
+
+          {status === 'error' ? (
+            <Alert
+              type="error"
+              showIcon
+              style={{ marginBottom: 20 }}
+              message={intl.formatMessage({ id: 'pages.login.accountLogin.errorMessage' })}
+            />
+          ) : null}
+
+          <Form
+            layout="vertical"
+            size="large"
+            initialValues={{ autoLogin: true }}
+            onFinish={(values) => handleSubmit(values as API.LoginParams)}
+            requiredMark={false}
+          >
+            <Form.Item
+              name="username"
+              label="Username"
+              rules={[
+                {
+                  required: true,
+                  message: <FormattedMessage id="pages.login.username.required" />,
+                },
+              ]}
+            >
+              <Input
+                prefix={<UserOutlined style={{ color: brand.faint }} />}
+                placeholder={intl.formatMessage({ id: 'pages.login.username.placeholder' })}
+                autoComplete="username"
+              />
+            </Form.Item>
+
+            <Form.Item
+              name="password"
+              label="Password"
+              rules={[
+                {
+                  required: true,
+                  message: <FormattedMessage id="pages.login.password.required" />,
+                },
+              ]}
+            >
+              <Input.Password
+                prefix={<LockOutlined style={{ color: brand.faint }} />}
+                placeholder={intl.formatMessage({ id: 'pages.login.password.placeholder' })}
+                autoComplete="current-password"
+              />
+            </Form.Item>
+
+            <Form.Item name="autoLogin" valuePropName="checked" style={{ marginBottom: 16 }}>
+              <Checkbox>
+                <FormattedMessage id="pages.login.rememberMe" />
+              </Checkbox>
+            </Form.Item>
+
+            <Button type="primary" htmlType="submit" block loading={submitting}>
+              {intl.formatMessage({ id: 'pages.login.submit' }, { locale: 'en-US' })}
+            </Button>
+          </Form>
+
+          {googleConfigLoaded && oauthEnabled ? (
+            <>
+              <Divider style={{ margin: '24px 0 20px', fontSize: 12, color: brand.faint }}>
+                or
+              </Divider>
+              <Button icon={<GoogleOutlined />} block size="large" onClick={handleGoogleLogin}>
                 {intl.formatMessage({ id: 'pages.login.googleLogin' })}
               </Button>
-            </div>
-          )}
-        </LoginForm>
-      </div>
-      <Footer />
+            </>
+          ) : null}
+        </div>
+      </main>
     </div>
   );
 };

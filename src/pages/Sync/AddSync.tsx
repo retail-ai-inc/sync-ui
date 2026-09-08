@@ -1170,6 +1170,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       }}
       current={currentStep}
       onCurrentChange={setCurrentStep}
+      stepsProps={{ size: 'small' }}
       stepsFormRender={(dom, submitter) => (
         <Modal
           title={
@@ -1183,7 +1184,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
             onCancel();
           }}
           destroyOnClose
-          width={800}
+          width={860}
         >
           {dom}
         </Modal>

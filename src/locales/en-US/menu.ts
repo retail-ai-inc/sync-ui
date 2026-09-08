@@ -50,10 +50,10 @@ export default {
   'menu.Data Sync Tasks': 'Data Sync Tasks',
   'menu.account.authSettings': 'Authentication Settings',
   'menu.account.replicationSettings': 'Replication Settings',
-  'menu.sync': 'Synchronization',
+  'menu.sync': 'Sync tasks',
   'menu.settings': 'Settings',
-  'menu.settings.authSettings': 'Authentication Settings',
-  'menu.settings.replicationSettings': 'Replication Settings',
-  'menu.backup': 'Backup Workflow',
+  'menu.settings.authSettings': 'Authentication',
+  'menu.settings.replicationSettings': 'Replication',
+  'menu.backup': 'Backups',
   // Add other missing translation keys as needed
 };

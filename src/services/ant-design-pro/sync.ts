@@ -70,22 +70,8 @@ export async function fetchSyncMetrics(id: number, params: any) {
     success: boolean;
     data: {
       rowCountTrend: any[];
-      syncEventStats: any[];
     };
   }>(`/api/sync/${id}/metrics`, {
-    method: 'GET',
-    params,
-  });
-}
-
-/**
- * GET /api/sync/{id}/logs
- */
-export async function fetchSyncLogs(id: number, params: any) {
-  return request<{
-    success: boolean;
-    data: any[];
-  }>(`/api/sync/${id}/logs`, {
     method: 'GET',
     params,
   });

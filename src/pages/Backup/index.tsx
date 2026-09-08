@@ -77,7 +77,6 @@ interface BackupJob {
   destination: {
     gcsPath: string;
     fileNamePattern: string; // Changed to filename regular expression
-    retention?: number; // File retention days
   };
   schedule: string; // Cron expression
   lastExecution: {
@@ -117,7 +116,6 @@ interface JobFormData {
   };
   gcsPath: string;
   fileNamePattern: string; // Changed to filename regular expression
-  retention?: number; // New: file retention days
   cronExpression: string;
   fileType: 'json' | 'bson' | 'csv' | 'sql';
   compressionType: 'zip' | 'gzip' | 'none'; // New: compression format
@@ -538,7 +536,6 @@ const JobList: React.FC = () => {
             destination: {
               gcsPath: item.destination?.gcsPath || '',
               fileNamePattern: item.destination?.fileNamePattern || '',
-              retention: item.destination?.retention || 30,
             },
             schedule: item.schedule || '',
             lastExecution: item.lastBackupTime
@@ -970,7 +967,6 @@ const JobList: React.FC = () => {
       selectedFields: {},
       gcsPath: '',
       fileNamePattern: '',
-      retention: 30,
       cronExpression: '0 2 * * *',
       fileType: 'json',
       compressionType: 'zip',
@@ -1148,7 +1144,6 @@ const JobList: React.FC = () => {
       selectedFields: selectedFields,
       gcsPath: job.destination.gcsPath,
       fileNamePattern: job.destination.fileNamePattern,
-      retention: job.destination.retention,
       cronExpression: job.schedule,
       fileType: job.fileType || 'json', // 确保fileType有值
       compressionType: job.compressionType || 'zip', // 默认为zip
@@ -1348,7 +1343,6 @@ const JobList: React.FC = () => {
           selectedFields: {},
           gcsPath: '',
           fileNamePattern: '',
-          retention: 30,
           cronExpression: '0 2 * * *',
           fileType: 'json',
           backupType: 'full',
@@ -2331,7 +2325,6 @@ const JobList: React.FC = () => {
             destination: {
               gcsPath: item.destination?.gcsPath || '',
               fileNamePattern: item.destination?.fileNamePattern || '',
-              retention: item.destination?.retention || 30,
             },
             schedule: item.schedule || '',
             lastExecution: item.lastBackupTime
@@ -2673,7 +2666,6 @@ const JobList: React.FC = () => {
           selectedFields: {},
           gcsPath: '',
           fileNamePattern: '',
-          retention: 30,
           backupType: 'full',
           query: '{}',
           compressionType: 'zip',
@@ -3419,7 +3411,6 @@ const JobList: React.FC = () => {
                     selectedFields: {},
                     gcsPath: '',
                     fileNamePattern: '',
-                    retention: 30,
                     backupType: 'full',
                     query: '{}',
                     compressionType: 'zip',
@@ -3452,7 +3443,6 @@ const JobList: React.FC = () => {
             backupType: jobFormData.backupType || 'full',
             gcsPath: editingJobId ? jobFormData.gcsPath : '',
             fileNamePattern: editingJobId ? jobFormData.fileNamePattern : '',
-            retention: editingJobId ? jobFormData.retention : 30,
           }}
         >
           <div style={{ display: 'flex', flexDirection: 'column', position: 'relative' }}>

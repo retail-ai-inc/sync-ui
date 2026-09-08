@@ -522,7 +522,10 @@ const JobList: React.FC = () => {
           }
 
           return {
-            id: item.id,
+            // The API answers with the row's id as a number; this interface
+            // says string and nothing checks it, so the number travelled all
+            // the way back to the server as one and was refused there.
+            id: String(item.id),
             name: item.name || '',
             database: {
               url: item.database?.url || '',
@@ -2313,7 +2316,9 @@ const JobList: React.FC = () => {
           }
 
           return {
-            id: item.id,
+            // A number in the response, a string in this interface: see the
+            // other mapping of this list.
+            id: String(item.id),
             name: item.name || '',
             database: {
               url: item.database?.url || '',

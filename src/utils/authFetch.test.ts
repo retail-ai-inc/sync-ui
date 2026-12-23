@@ -1,3 +1,4 @@
+import { returnPath, saveAuthToken, loginURL } from './auth';
 import { authFetch } from './authFetch';
 
 describe('authFetch', () => {
@@ -14,14 +15,13 @@ describe('authFetch', () => {
   });
 
   afterEach(() => {
+    history.replaceState(null, '', '/');
     global.fetch = realFetch;
   });
 
   const headerSent = () => new Headers(sent.init?.headers).get('Authorization');
 
-  // 这是这个页面坏掉的原因：原生 fetch 绕过 umi 的拦截器，所以 Backup 页面的
-  // 9 处调用从来没带过 token，后端加上鉴权之后就全是 401。
-  it('把 token 作为 Authorization 头发出去', async () => {
+  it('sends the saved access token', async () => {
     localStorage.setItem('accessToken', 'a-token');
 
     await authFetch('/api/backup', { method: 'GET' });
@@ -30,7 +30,7 @@ describe('authFetch', () => {
     expect(headerSent()).toBe('Bearer a-token');
   });
 
-  it('保留调用点自己设的头', async () => {
+  it('keeps content headers and the request body', async () => {
     localStorage.setItem('accessToken', 'a-token');
 
     await authFetch('/api/backup/1', {
@@ -46,7 +46,7 @@ describe('authFetch', () => {
     expect(sent.init?.body).toBe('{}');
   });
 
-  it('沿用存下来的 tokenType', async () => {
+  it('respects a stored token type', async () => {
     localStorage.setItem('accessToken', 'a-token');
     localStorage.setItem('tokenType', 'Token');
 
@@ -55,13 +55,13 @@ describe('authFetch', () => {
     expect(headerSent()).toBe('Token a-token');
   });
 
-  it('没有 token 时不发这个头，而不是发一个空的', async () => {
+  it('omits authorization when signed out', async () => {
     await authFetch('/api/backup');
 
     expect(headerSent()).toBeNull();
   });
 
-  it('调用点自己带了 Authorization 就不覆盖', async () => {
+  it('keeps an explicit authorization header', async () => {
     localStorage.setItem('accessToken', 'a-token');
 
     await authFetch('/api/backup', { headers: { Authorization: 'Bearer explicit' } });
@@ -69,10 +69,9 @@ describe('authFetch', () => {
     expect(headerSent()).toBe('Bearer explicit');
   });
 
-  // 401 表示手里的 token 不再有效。原生 fetch 不走 umi 的 errorHandler，所以
-  // 这里要自己清掉，否则页面会拿着一个坏 token 一直转。
-  it('401 时清掉坏掉的 token', async () => {
-    localStorage.setItem('accessToken', 'stale');
+  it('clears all session data on a 401', async () => {
+    history.replaceState(null, '', '/user/login');
+    saveAuthToken('stale');
     localStorage.setItem('tokenType', 'Bearer');
     global.fetch = jest.fn(() =>
       Promise.resolve({ status: 401, json: () => Promise.resolve({}) } as Response),
@@ -82,11 +81,48 @@ describe('authFetch', () => {
 
     expect(localStorage.getItem('accessToken')).toBeNull();
     expect(localStorage.getItem('tokenType')).toBeNull();
+    expect(localStorage.getItem('loginTime')).toBeNull();
   });
 
-  it('把响应原样交回调用点', async () => {
+  it('returns the original response', async () => {
     const response = await authFetch('/api/backup');
 
     expect(response.status).toBe(200);
+  });
+
+  it('does not send credentials to a different origin', async () => {
+    saveAuthToken('local');
+    await authFetch('https://other.test/api/backup');
+    expect(headerSent()).toBeNull();
+  });
+
+  it('ignores a 401 received after signing in with another token', async () => {
+    saveAuthToken('old');
+    global.fetch = jest.fn(async () => {
+      saveAuthToken('new');
+      return { status: 401 } as Response;
+    });
+    await authFetch('/api/backup');
+    expect(localStorage.getItem('accessToken')).toBe('new');
+  });
+
+  it('keeps the local route but never redirects to another origin or a sign-in page', () => {
+    const path = '/backup?q=1#abc';
+    history.replaceState(null, '', path);
+    expect(loginURL()).toBe('/user/login?redirect=' + encodeURIComponent(path));
+    expect(returnPath(path)).toBe(path);
+    for (const value of [
+      null,
+      'https://other.test',
+      '//other.test',
+      '/\\other.test',
+      '/\t/[invalid',
+      '/user/login',
+      '/User/Login/',
+      '/auth/google/callback/?code=anything',
+      '/auth/google/callback?code=anything',
+    ]) {
+      expect(returnPath(value)).toBe('/');
+    }
   });
 });

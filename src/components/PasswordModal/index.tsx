@@ -1,6 +1,7 @@
 import { Form, Modal, message, Input } from 'antd';
 import React, { useState } from 'react';
 import { useIntl } from '@umijs/max';
+import { apiErrorMessage } from '@/utils/apiError';
 import { updateAdminPassword } from '@/services/ant-design-pro/user';
 import { LockOutlined } from '@ant-design/icons';
 
@@ -26,23 +27,33 @@ const PasswordModal: React.FC<PasswordModalProps> = ({ visible, onCancel, onSucc
 
       setLoading(true);
 
-      const result = await updateAdminPassword({
-        oldPassword: values.oldPassword,
-        newPassword: values.newPassword,
-      });
-
-      setLoading(false);
+      const result = await updateAdminPassword(
+        {
+          oldPassword: values.oldPassword,
+          newPassword: values.newPassword,
+        },
+        { skipErrorHandler: true },
+      );
 
       if (result.success) {
         message.success(intl.formatMessage({ id: 'pages.password.success' }));
         form.resetFields();
         onSuccess();
       } else {
-        message.error(result.message || intl.formatMessage({ id: 'pages.password.failure' }));
+        message.error(
+          result.errorMessage ||
+            result.message ||
+            intl.formatMessage({ id: 'pages.password.failure' }),
+        );
       }
     } catch (error) {
+      if (!(error && typeof error === 'object' && 'errorFields' in error)) {
+        message.error(
+          apiErrorMessage(error) || intl.formatMessage({ id: 'pages.password.failure' }),
+        );
+      }
+    } finally {
       setLoading(false);
-      console.error('表单验证或提交出错:', error);
     }
   };
 
@@ -51,11 +62,14 @@ const PasswordModal: React.FC<PasswordModalProps> = ({ visible, onCancel, onSucc
       title={intl.formatMessage({ id: 'pages.password.title' })}
       open={visible}
       onOk={handleSubmit}
-      onCancel={onCancel}
+      onCancel={loading ? undefined : onCancel}
+      cancelButtonProps={{ disabled: loading }}
+      closable={!loading}
+      afterClose={() => form.resetFields()}
       confirmLoading={loading}
       maskClosable={false}
     >
-      <Form form={form} layout="vertical">
+      <Form form={form} layout="vertical" disabled={loading}>
         <Form.Item
           name="oldPassword"
           label={intl.formatMessage({ id: 'pages.password.oldPassword' })}
@@ -67,6 +81,7 @@ const PasswordModal: React.FC<PasswordModalProps> = ({ visible, onCancel, onSucc
           ]}
         >
           <Input.Password
+            autoComplete="current-password"
             prefix={<LockOutlined />}
             placeholder={intl.formatMessage({ id: 'pages.password.inputOldPassword' })}
           />
@@ -87,6 +102,7 @@ const PasswordModal: React.FC<PasswordModalProps> = ({ visible, onCancel, onSucc
           ]}
         >
           <Input.Password
+            autoComplete="new-password"
             prefix={<LockOutlined />}
             placeholder={intl.formatMessage({ id: 'pages.password.inputNewPassword' })}
           />
@@ -94,6 +110,7 @@ const PasswordModal: React.FC<PasswordModalProps> = ({ visible, onCancel, onSucc
 
         <Form.Item
           name="confirmPassword"
+          dependencies={['newPassword']}
           label={intl.formatMessage({ id: 'pages.password.confirmPassword' })}
           rules={[
             {
@@ -113,6 +130,7 @@ const PasswordModal: React.FC<PasswordModalProps> = ({ visible, onCancel, onSucc
           ]}
         >
           <Input.Password
+            autoComplete="new-password"
             prefix={<LockOutlined />}
             placeholder={intl.formatMessage({ id: 'pages.password.inputConfirmPassword' })}
           />

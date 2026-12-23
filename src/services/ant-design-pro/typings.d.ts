@@ -1,6 +1,3 @@
-// @ts-ignore
-/* eslint-disable */
-
 declare namespace API {
   type CurrentUser = {
     name?: string;
@@ -39,11 +36,11 @@ declare namespace API {
 
   type OAuthConfigResponse = {
     data: {
-      clientId: string;
-      clientSecret: string;
-      authUri: string;
-      redirectUri: string;
-      scopes: string[];
+      clientId?: string;
+      clientSecret?: string;
+      authUri?: string;
+      redirectUri?: string;
+      scopes?: string[];
       enabled?: boolean;
     };
     success: boolean;
@@ -51,6 +48,7 @@ declare namespace API {
     errorMessage?: string;
   };
 
+  // The legacy fixtures in mockbk still use this type and PageParams.
   type RuleListItem = {
     key?: number;
     disabled?: boolean;
@@ -66,18 +64,6 @@ declare namespace API {
     progress?: number;
   };
 
-  type RuleList = {
-    data?: RuleListItem[];
-    /** 列表的内容总数 */
-    total?: number;
-    success?: boolean;
-  };
-
-  type FakeCaptcha = {
-    code?: number;
-    status?: string;
-  };
-
   type LoginParams = {
     username?: string;
     password?: string;
@@ -85,49 +71,14 @@ declare namespace API {
     type?: string;
   };
 
-  type ErrorResponse = {
-    /** 业务约定的错误码 */
-    errorCode: string;
-    /** 业务上的错误信息 */
-    errorMessage?: string;
-    /** 业务上的请求是否成功 */
-    success?: boolean;
-  };
-
-  type NoticeIconList = {
-    data?: NoticeIconItem[];
-    /** 列表的内容总数 */
-    total?: number;
-    success?: boolean;
-  };
-
-  type NoticeIconItemType = 'notification' | 'message' | 'event';
-
-  type NoticeIconItem = {
-    id?: string;
-    extra?: string;
-    key?: string;
-    read?: boolean;
-    avatar?: string;
-    title?: string;
-    status?: string;
-    datetime?: string;
-    description?: string;
-    type?: NoticeIconItemType;
-  };
-
   type UpdatePasswordResult = {
     success?: boolean;
     message?: string;
-  };
-
-  type UpdateAccessResult = {
-    success?: boolean;
-    message?: string;
+    errorMessage?: string;
+    errorCode?: string;
   };
 
   export interface SyncListItem {
-    // ... 现有字段 ...
     securityEnabled?: boolean;
     securityOptions?: {
       [tableName: string]: {
@@ -137,6 +88,5 @@ declare namespace API {
         };
       };
     };
-    // ... 其他字段 ...
   }
 }

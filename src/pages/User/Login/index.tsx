@@ -1,3 +1,5 @@
+import { returnPath } from '@/utils/auth';
+import { googleEnabled, googleSignInURL } from '@/utils/googleOAuth';
 import { login } from '@/services/ant-design-pro/user';
 import { getOAuthConfig } from '@/services/ant-design-pro/oauth';
 import { GoogleOutlined, LockOutlined, UserOutlined } from '@ant-design/icons';
@@ -19,65 +21,55 @@ import { brand, sans } from '@/theme';
 
 const highlights = [
   'Continuous replication between regions, for MongoDB, MySQL, PostgreSQL and Redis',
-  'Positions kept on disk, so a stopped task resumes instead of copying again',
+  'Saved positions let a stopped task resume without starting over',
   'Scheduled exports to object storage, with the result of every run',
 ];
 
 const Login: React.FC = () => {
   const [userLoginState, setUserLoginState] = useState<API.LoginResult>({});
-  const [googleConfigLoaded, setGoogleConfigLoaded] = useState<boolean>(false);
   const [googleConfig, setGoogleConfig] = useState<API.OAuthConfigResponse['data'] | null>(null);
   const [submitting, setSubmitting] = useState<boolean>(false);
   const { initialState, setInitialState } = useModel('@@initialState');
   const intl = useIntl();
-  const [oauthEnabled, setOauthEnabled] = useState<boolean>(false);
-
   useEffect(() => {
-    const loadGoogleConfig = async () => {
-      try {
-        const response = await getOAuthConfig();
-        const enabled =
-          response.success &&
-          (response.data?.enabled !== undefined
-            ? response.data.enabled
-            : !!response.data?.clientId);
-        setOauthEnabled(enabled);
-
-        if (enabled && response.data && 'clientId' in response.data) {
-          setGoogleConfig(response.data);
-          setGoogleConfigLoaded(true);
-        } else {
-          setGoogleConfigLoaded(false);
+    const controller = new AbortController();
+    getOAuthConfig('google', controller.signal)
+      .then((config) => {
+        if (
+          !controller.signal.aborted &&
+          googleEnabled(config) &&
+          config.clientId &&
+          config.redirectUri
+        ) {
+          setGoogleConfig(config);
         }
-      } catch (error) {
-        setGoogleConfigLoaded(false);
-      }
-    };
-
-    loadGoogleConfig();
+      })
+      .catch(() => {
+        // Password login is still available if the optional provider is down.
+      });
+    return () => controller.abort();
   }, []);
 
   const fetchUserInfo = async () => {
     const userInfo = await initialState?.fetchUserInfo?.();
-    if (userInfo) {
-      flushSync(() => {
-        setInitialState((s) => ({
-          ...s,
-          currentUser: userInfo,
-        }));
-      });
-    }
+    if (!userInfo) throw new Error('Could not load account');
+    flushSync(() => {
+      setInitialState((s) => ({
+        ...s,
+        currentUser: userInfo,
+      }));
+    });
   };
 
   const handleSubmit = async (values: API.LoginParams) => {
     setSubmitting(true);
     try {
       const msg = await login({ ...values, type: 'account' });
-      if (msg.status === 'ok') {
-        message.success(intl.formatMessage({ id: 'pages.login.success' }));
+      if (msg.status === 'ok' && msg.accessToken) {
         await fetchUserInfo();
+        message.success(intl.formatMessage({ id: 'pages.login.success' }));
         const urlParams = new URL(window.location.href).searchParams;
-        history.push(urlParams.get('redirect') || '/');
+        history.replace(returnPath(urlParams.get('redirect')));
         return;
       }
       setUserLoginState(msg);
@@ -93,12 +85,7 @@ const Login: React.FC = () => {
       if (!googleConfig) {
         throw new Error('Google configuration is not loaded');
       }
-      const authUrl = `${googleConfig.authUri}?client_id=${
-        googleConfig.clientId
-      }&redirect_uri=${encodeURIComponent(
-        googleConfig.redirectUri,
-      )}&scope=${googleConfig.scopes.join(' ')}&response_type=code`;
-      window.location.href = authUrl;
+      window.location.assign(googleSignInURL(googleConfig));
     } catch (error) {
       message.error('Could not read the Google sign-in configuration');
     }
@@ -269,7 +256,7 @@ const Login: React.FC = () => {
             </Button>
           </Form>
 
-          {googleConfigLoaded && oauthEnabled ? (
+          {googleConfig ? (
             <>
               <Divider style={{ margin: '24px 0 20px', fontSize: 12, color: brand.faint }}>
                 or

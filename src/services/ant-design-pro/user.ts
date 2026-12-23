@@ -1,83 +1,58 @@
-// @ts-ignore
-/* eslint-disable */
+import { removeToken, saveAuthToken } from '@/utils/auth';
+import type { RequestOptions } from '@@/plugin-request/request';
 import { request } from '@umijs/max';
 
-/** 获取当前的用户 GET /api/currentUser */
-export async function currentUser(options?: { [key: string]: any }) {
+/** GET /api/currentUser */
+export async function currentUser(options?: RequestOptions) {
   return request<{
     data: API.CurrentUser;
   }>('/api/currentUser', {
     method: 'GET',
-    ...(options || {}),
+    ...options,
   });
 }
 
-/** 退出登录接口 POST /api/logout */
-export async function logout(options?: { [key: string]: any }) {
-  const response = await request<Record<string, any>>('/api/logout', {
-    method: 'POST',
-    ...(options || {}),
-  });
-
-  // 清除本地存储的 token
-  localStorage.removeItem('accessToken');
-
-  return response;
+/** POST /api/logout */
+export async function logout(options?: RequestOptions) {
+  try {
+    return await request('/api/logout', { method: 'POST', ...options });
+  } finally {
+    removeToken();
+  }
 }
 
-/** 登录接口 POST /api/login */
-export async function login(body: API.LoginParams, options?: { [key: string]: any }) {
+/** POST /api/login */
+export async function login(body: API.LoginParams, options?: RequestOptions) {
   const response = await request<API.LoginResult>('/api/login', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
     },
     data: body,
-    ...(options || {}),
+    ...options,
   });
 
-  // 保存 token 到 localStorage
   if (response.accessToken) {
-    localStorage.setItem('accessToken', response.accessToken);
+    saveAuthToken(response.accessToken);
   }
 
   return response;
 }
 
-/** Google OAuth 登录回调处理 */
-export async function handleGoogleCallback(code: string, options?: { [key: string]: any }) {
-  try {
-    const response = await request<API.LoginResult & { errorMessage?: string }>(
-      '/api/login/google/callback',
-      {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        data: { code },
-        ...(options || {}),
-      },
-    );
-
-    // 只有在响应中有accessToken时才保存token
-    if (response.accessToken) {
-      localStorage.setItem('accessToken', response.accessToken);
-    }
-
-    return response;
-  } catch (error) {
-    console.error('Google callback API调用失败:', error);
-    return {
-      status: 'error',
-      errorMessage: '登录服务暂时不可用，请稍后再试',
-    };
-  }
+export async function handleGoogleCallback(code: string, options?: RequestOptions) {
+  const response = await request<API.LoginResult>('/api/login/google/callback', {
+    method: 'POST',
+    data: { code },
+    ...options,
+  });
+  if (response.accessToken) saveAuthToken(response.accessToken);
+  return response;
 }
 
-/** 修改管理员密码 PUT /api/updateAdminPassword */
+/** PUT /api/updateAdminPassword */
 export async function updateAdminPassword(
   params: { oldPassword: string; newPassword: string },
-  options?: { [key: string]: any },
+  options?: RequestOptions,
 ) {
   return request<API.UpdatePasswordResult>('/api/updateAdminPassword', {
     method: 'PUT',
@@ -85,37 +60,25 @@ export async function updateAdminPassword(
       'Content-Type': 'application/json',
     },
     data: params,
-    ...(options || {}),
+    ...options,
   });
 }
 
-/** 获取当前登录状态 GET /api/auth/status */
-export async function getAuthStatus(options?: { [key: string]: any }) {
-  return request<{
-    isAuthenticated: boolean;
-    tokenInfo?: {
-      expiresAt?: number;
-    };
-  }>('/api/auth/status', {
-    method: 'GET',
-    ...(options || {}),
-  });
-}
-
-/** 获取所有用户列表 GET /api/users */
-export async function getAllUsers(options?: { [key: string]: any }) {
+/** GET /api/users */
+export async function getAllUsers(options?: RequestOptions) {
   return request<{
     data: API.CurrentUser[];
     success: boolean;
     total?: number;
   }>('/api/users', {
     method: 'GET',
-    ...(options || {}),
+    skipErrorHandler: true,
+    ...options,
   });
 }
 
-/** 删除用户 DELETE /api/users */
-export async function deleteUser(userId: string, options?: { [key: string]: any }) {
+/** DELETE /api/users */
+export async function deleteUser(userId: string, options?: RequestOptions) {
   return request<{
     success: boolean;
     message?: string;
@@ -125,15 +88,16 @@ export async function deleteUser(userId: string, options?: { [key: string]: any 
       'Content-Type': 'application/json',
     },
     data: { userId },
-    ...(options || {}),
+    skipErrorHandler: true,
+    ...options,
   });
 }
 
-/** 更新用户权限和状态 PUT /api/users/access */
+/** PUT /api/users/access */
 export async function updateUserAccess(
   userId: string,
   params: { access?: string; status?: string },
-  options?: { [key: string]: any },
+  options?: RequestOptions,
 ) {
   return request<{
     success: boolean;
@@ -145,6 +109,7 @@ export async function updateUserAccess(
       'Content-Type': 'application/json',
     },
     data: { ...params, userId },
-    ...(options || {}),
+    skipErrorHandler: true,
+    ...options,
   });
 }

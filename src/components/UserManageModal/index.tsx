@@ -1,6 +1,7 @@
 import { Table, Modal, message, Select, Button, Space, Switch, Popconfirm } from 'antd';
 import React, { useState, useEffect } from 'react';
 import { useIntl, useAccess } from '@umijs/max';
+import { apiErrorMessage } from '@/utils/apiError';
 import { getAllUsers, updateUserAccess, deleteUser } from '@/services/ant-design-pro/user';
 import type { ColumnsType } from 'antd/es/table';
 import { DeleteOutlined } from '@ant-design/icons';
@@ -13,96 +14,117 @@ interface UserManageModalProps {
 
 interface UserTableItem extends API.CurrentUser {
   key: string;
-  pendingAccess?: string;
-  pendingStatus?: string;
 }
 
 const UserManageModal: React.FC<UserManageModalProps> = ({ visible, onCancel, onSuccess }) => {
   const [loading, setLoading] = useState(false);
   const [loadingUsers, setLoadingUsers] = useState(false);
   const [userList, setUserList] = useState<UserTableItem[]>([]);
-  const [selectedRows, setSelectedRows] = useState<UserTableItem[]>([]);
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [selectedKeys, setSelectedKeys] = useState<React.Key[]>([]);
+  const [changes, setChanges] = useState<Map<string, string>>(new Map());
   const intl = useIntl();
-  const access = useAccess();
-  const isGuest = !access.canAdmin;
+  const { canAdmin } = useAccess();
+  const disabled = !canAdmin || loading || loadingUsers;
+  const pageSize = 5;
 
-  // 获取用户列表
-  const fetchUsers = async () => {
-    try {
-      setLoadingUsers(true);
-      const result = await getAllUsers();
-      if (result.success && result.data) {
-        // 转换用户数据为表格所需格式
-        const formattedUsers = result.data.map((user) => ({
-          ...user,
-          key: user.userId || Math.random().toString(36).substring(2),
-        }));
-        setUserList(formattedUsers);
-      } else {
-        message.error(intl.formatMessage({ id: 'pages.userManage.loadFailed' }));
-      }
-    } catch (error) {
-      console.error('获取用户列表失败:', error);
-      message.error(intl.formatMessage({ id: 'pages.userManage.loadFailed' }));
-    } finally {
-      setLoadingUsers(false);
-    }
-  };
-
-  // 当模态框显示时获取用户列表
   useEffect(() => {
-    if (visible) {
-      fetchUsers();
+    if (!visible) {
+      setSelectedKeys([]);
+      setChanges(new Map());
+      setPage(1);
+      setUserList([]);
+      return;
     }
-  }, [visible]);
+    if (!canAdmin) return;
+    let active = true;
+    setLoadingUsers(true);
+    getAllUsers({ params: { current: page, pageSize } })
+      .then((result) => {
+        if (!active) return;
+        if (!result.success) throw new Error();
+        const users = result.data || [];
+        setTotal(result.total ?? users.length);
+        setUserList(
+          users.map((user, index) => ({
+            ...user,
+            key: user.userId || `missing-${page}-${index}`,
+          })),
+        );
+      })
+      .catch(() => {
+        if (!active) return;
+        setUserList([]);
+        message.error(intl.formatMessage({ id: 'pages.userManage.loadFailed' }));
+      })
+      .finally(() => {
+        if (active) setLoadingUsers(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [visible, page, canAdmin, intl]);
 
-  // 更新用户的权限和状态
-  const updateSelectedUsersAccess = async (
-    userId: string,
-    params: { access?: string; status?: string },
+  const changeUser = async (
+    operation: 'update' | 'delete',
+    run: () => Promise<{ success: boolean }>,
   ) => {
+    if (disabled) return;
+    setLoading(true);
     try {
-      setLoading(true);
-      const result = await updateUserAccess(userId, params);
-
-      if (result.success) {
-        message.success(intl.formatMessage({ id: 'pages.userManage.updateSuccess' }));
-        await fetchUsers(); // 刷新用户列表
-        setSelectedRows([]); // 清空选择
-        onSuccess(); // 通知父组件操作成功
-      } else {
-        message.error(intl.formatMessage({ id: 'pages.userManage.updateFailed' }));
-      }
+      const result = await run();
+      if (!result.success) throw new Error();
+      message.success(intl.formatMessage({ id: `pages.userManage.${operation}Success` }));
+      onSuccess();
     } catch (error) {
-      console.error('更新用户信息失败:', error);
-      message.error(intl.formatMessage({ id: 'pages.userManage.updateFailed' }));
+      message.error(
+        apiErrorMessage(error) || intl.formatMessage({ id: `pages.userManage.${operation}Failed` }),
+      );
     } finally {
       setLoading(false);
     }
   };
 
-  // 删除用户
-  const handleDeleteUser = async (userId: string) => {
-    try {
-      setLoading(true);
-      const result = await deleteUser(userId);
-
-      if (result.success) {
-        message.success(intl.formatMessage({ id: 'pages.userManage.deleteSuccess' }));
-        await fetchUsers(); // 刷新用户列表
-        onSuccess(); // 通知父组件操作成功
-      } else {
-        message.error(intl.formatMessage({ id: 'pages.userManage.deleteFailed' }));
+  // Keep IDs, not snapshots of the rows taken before the select was changed.
+  const pending = [...changes].filter(([id]) => selectedKeys.includes(id));
+  const applyChanges = async () => {
+    if (disabled || !pending.length) return;
+    setLoading(true);
+    const failed = new Map<string, string>();
+    let detail: string | undefined;
+    for (const [id, access] of pending) {
+      try {
+        if (!(await updateUserAccess(id, { access })).success) failed.set(id, access);
+      } catch (error) {
+        detail = apiErrorMessage(error);
+        failed.set(id, access);
       }
-    } catch (error) {
-      console.error('删除用户失败:', error);
-      message.error(intl.formatMessage({ id: 'pages.userManage.deleteFailed' }));
-    } finally {
-      setLoading(false);
     }
+    setLoading(false);
+    if (failed.size) {
+      setUserList((users) =>
+        users.map((user) =>
+          changes.has(user.key) && selectedKeys.includes(user.key) && !failed.has(user.key)
+            ? { ...user, access: changes.get(user.key) }
+            : user,
+        ),
+      );
+      setChanges(
+        (prev) => new Map([...prev].filter(([id]) => !selectedKeys.includes(id) || failed.has(id))),
+      );
+      setSelectedKeys([...failed.keys()]);
+      const summary =
+        failed.size === 1 && detail
+          ? detail
+          : intl.formatMessage({ id: 'pages.userManage.updateFailed' });
+      message.error(`${summary} (${failed.size}/${pending.length})`);
+      return;
+    }
+    message.success(intl.formatMessage({ id: 'pages.userManage.updateSuccess' }));
+    onSuccess();
   };
 
-  // 表格列定义
   const columns: ColumnsType<UserTableItem> = [
     {
       title: intl.formatMessage({ id: 'pages.userManage.username' }),
@@ -125,14 +147,14 @@ const UserManageModal: React.FC<UserManageModalProps> = ({ visible, onCancel, on
       key: 'newAccess',
       render: (_, record) => (
         <Select
-          defaultValue={record.access}
+          value={changes.get(record.key) ?? record.access}
+          disabled={disabled || !record.userId}
           style={{ width: 120 }}
           onChange={(value) => {
-            // 更新单个用户的待定权限
-            const updatedList = userList.map((user) =>
-              user.key === record.key ? { ...user, pendingAccess: value } : user,
-            );
-            setUserList(updatedList);
+            const next = new Map(changes);
+            if (value === record.access) next.delete(record.key);
+            else next.set(record.key, value);
+            setChanges(next);
           }}
           options={[
             { value: 'admin', label: 'admin' },
@@ -161,9 +183,9 @@ const UserManageModal: React.FC<UserManageModalProps> = ({ visible, onCancel, on
           checked={record.status === 'active'}
           onChange={(checked) => {
             const newStatus = checked ? 'active' : 'inactive';
-            updateSelectedUsersAccess(record.userId || '', { status: newStatus });
+            changeUser('update', () => updateUserAccess(record.key, { status: newStatus }));
           }}
-          disabled={isGuest}
+          disabled={disabled || !record.userId}
         />
       ),
     },
@@ -173,10 +195,10 @@ const UserManageModal: React.FC<UserManageModalProps> = ({ visible, onCancel, on
       render: (_, record) => (
         <Popconfirm
           title={intl.formatMessage({ id: 'pages.userManage.deleteConfirm' })}
-          onConfirm={() => handleDeleteUser(record.userId || '')}
+          onConfirm={() => changeUser('delete', () => deleteUser(record.key))}
           okText={intl.formatMessage({ id: 'pages.userManage.yes' })}
           cancelText={intl.formatMessage({ id: 'pages.userManage.no' })}
-          disabled={isGuest}
+          disabled={disabled || !record.userId}
         >
           <Button
             danger
@@ -188,8 +210,7 @@ const UserManageModal: React.FC<UserManageModalProps> = ({ visible, onCancel, on
               alignItems: 'center',
               padding: '0 8px',
             }}
-            disabled={isGuest}
-            title={isGuest ? 'Guest用户无权操作' : ''}
+            disabled={disabled || !record.userId}
           >
             {intl.formatMessage({ id: 'pages.userManage.delete' })}
           </Button>
@@ -198,22 +219,16 @@ const UserManageModal: React.FC<UserManageModalProps> = ({ visible, onCancel, on
     },
   ];
 
-  // 底部按钮
   const renderFooter = () => (
     <Space>
-      <Button onClick={onCancel}>{intl.formatMessage({ id: 'pages.userManage.cancel' })}</Button>
+      <Button disabled={loading} onClick={onCancel}>
+        {intl.formatMessage({ id: 'pages.userManage.cancel' })}
+      </Button>
       <Button
         type="primary"
         loading={loading}
-        disabled={selectedRows.length === 0 || isGuest}
-        onClick={() => {
-          // 处理已选择行的权限变更
-          selectedRows.forEach((user) => {
-            if (user.pendingAccess) {
-              updateSelectedUsersAccess(user.userId || '', { access: user.pendingAccess });
-            }
-          });
-        }}
+        disabled={disabled || pending.length === 0}
+        onClick={applyChanges}
       >
         {intl.formatMessage({ id: 'pages.userManage.apply' })}
       </Button>
@@ -224,7 +239,8 @@ const UserManageModal: React.FC<UserManageModalProps> = ({ visible, onCancel, on
     <Modal
       title={intl.formatMessage({ id: 'pages.userManage.title' })}
       open={visible}
-      onCancel={onCancel}
+      onCancel={loading ? undefined : onCancel}
+      closable={!loading}
       footer={renderFooter()}
       width={1000}
       maskClosable={false}
@@ -232,15 +248,22 @@ const UserManageModal: React.FC<UserManageModalProps> = ({ visible, onCancel, on
       <Table
         rowSelection={{
           type: 'checkbox',
-          onChange: (_, selectedRows) => {
-            setSelectedRows(selectedRows);
-          },
-          selectedRowKeys: selectedRows.map((row) => row.key),
+          selectedRowKeys: selectedKeys,
+          preserveSelectedRowKeys: true,
+          getCheckboxProps: (user) => ({ disabled: disabled || !user.userId }),
+          onChange: (keys) => setSelectedKeys(keys),
         }}
         columns={columns}
         dataSource={userList}
         loading={loadingUsers}
-        pagination={{ pageSize: 5 }}
+        pagination={{
+          pageSize,
+          total,
+          current: page,
+          onChange: setPage,
+          showSizeChanger: false,
+          disabled: loading,
+        }}
       />
     </Modal>
   );

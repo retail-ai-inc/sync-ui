@@ -1,29 +1,26 @@
-import { useIntl } from '@umijs/max';
+import { getIntl } from '@umijs/max';
 import { Button, message, notification } from 'antd';
 import defaultSettings from '../config/defaultSettings';
 
 const { pwa } = defaultSettings;
 const isHttps = document.location.protocol === 'https:';
 
-const clearCache = () => {
-  // remove all caches
-  if (window.caches) {
-    caches
-      .keys()
-      .then((keys) => {
-        keys.forEach((key) => {
-          caches.delete(key);
-        });
-      })
-      .catch((e) => console.log(e));
-  }
-};
+// This origin can host other applications. Only retire this worker's caches.
+async function clearCache() {
+  if (!window.caches) return;
+  const keys = await caches.keys();
+  await Promise.all(
+    keys
+      .filter((key) => key.startsWith('antd-pro-') && key.endsWith('-v5'))
+      .map((key) => caches.delete(key)),
+  );
+}
 
 // if pwa is true
 if (pwa) {
   // Notify user if offline now
   window.addEventListener('sw.offline', () => {
-    message.warning(useIntl().formatMessage({ id: 'app.pwa.offline' }));
+    message.warning(getIntl().formatMessage({ id: 'app.pwa.offline' }));
   });
 
   // Pop up a prompt on the page asking the user if they want to use the latest version
@@ -49,7 +46,7 @@ if (pwa) {
         worker.postMessage({ type: 'skip-waiting' }, [channel.port2]);
       });
 
-      clearCache();
+      await clearCache();
       window.location.reload();
       return true;
     };
@@ -59,78 +56,31 @@ if (pwa) {
         type="primary"
         onClick={() => {
           notification.destroy(key);
-          reloadSW();
+          reloadSW().catch(() => message.error('Could not update the application. Please reload.'));
         }}
       >
-        {useIntl().formatMessage({ id: 'app.pwa.serviceworker.updated.ok' })}
+        {getIntl().formatMessage({ id: 'app.pwa.serviceworker.updated.ok' })}
       </Button>
     );
     notification.open({
-      message: useIntl().formatMessage({ id: 'app.pwa.serviceworker.updated' }),
-      description: useIntl().formatMessage({ id: 'app.pwa.serviceworker.updated.hint' }),
+      message: getIntl().formatMessage({ id: 'app.pwa.serviceworker.updated' }),
+      description: getIntl().formatMessage({ id: 'app.pwa.serviceworker.updated.hint' }),
       btn,
       key,
       onClose: async () => null,
     });
   });
 } else if ('serviceWorker' in navigator && isHttps) {
-  // unregister service worker
-  const { serviceWorker } = navigator;
-  if (serviceWorker.getRegistrations) {
-    serviceWorker.getRegistrations().then((sws) => {
-      sws.forEach((sw) => {
-        sw.unregister();
-      });
+  navigator.serviceWorker
+    .getRegistration()
+    .then((registration) => {
+      if (registration?.active?.scriptURL === new URL('/service-worker.js', location.origin).href) {
+        return registration.unregister();
+      }
+      return undefined;
+    })
+    .then(clearCache)
+    .catch(() => {
+      // Private browsing may not allow access to service workers or CacheStorage.
     });
-  }
-  serviceWorker.getRegistration().then((sw) => {
-    if (sw) sw.unregister();
-  });
-
-  clearCache();
 }
-
-// 保存原始error方法
-const originalError = message.error;
-
-// 重写error方法，确保返回正确的类型
-message.error = function (content, ...args): any {
-  // 判断错误内容是否与特定错误相关
-  if (
-    typeof content === 'string' &&
-    (content.includes('No specified OAuth configuration found') ||
-      content === '请求失败！' ||
-      content === 'Failed to fetch settings' ||
-      content === '' || // 空白错误
-      content.includes('请求失败'))
-  ) {
-    // 对特定错误，不显示任何消息
-    console.log('已拦截错误提示:', content);
-
-    // 返回一个兼容MessageType的对象
-    return {
-      _dummy: true,
-      then: () => ({ _dummy: true }),
-    };
-  }
-
-  // 对其他错误，正常显示
-  return originalError(content, ...args);
-};
-
-// 拦截notification组件
-const originalNotificationError = notification.error;
-notification.error = function (args) {
-  // 检查message和description是否包含我们要过滤的信息
-  const { message, description } = args;
-  if (
-    (typeof message === 'string' &&
-      (message.includes('OAuth') || message.includes('失败') || message === '')) ||
-    (typeof description === 'string' &&
-      (description.includes('OAuth') || description.includes('No specified OAuth configuration')))
-  ) {
-    console.log('已拦截notification错误:', message, description);
-    return { _dummy: true };
-  }
-  return originalNotificationError(args);
-};

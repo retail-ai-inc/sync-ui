@@ -29,7 +29,8 @@ workbox.routing.registerNavigationRoute('/index.html');
  */
 
 /** Handle API requests */
-workbox.routing.registerRoute(/\/api\//, workbox.strategies.networkFirst());
+// Authenticated responses must not be served from another session’s cache.
+workbox.routing.registerRoute(/\/api\//, workbox.strategies.networkOnly());
 
 /** Handle third party requests */
 workbox.routing.registerRoute(

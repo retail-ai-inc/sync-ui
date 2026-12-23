@@ -13,6 +13,30 @@ const table = {
 };
 
 describe('sync mapping edits', () => {
+  it('keeps repeated source tables in order and edits only their first target', () => {
+    const other = { sourceTable: 'orders', targetTable: 'orders' };
+    const second = { ...table, targetTable: 'payments_report' };
+    const first = {
+      tables: [{ sourceTable: 'payments', targetTable: 'payments_daily' }, other, second],
+    };
+    const record = { mappings: [first], securityEnabled: true };
+    const { keys, repeatedSources, security, settings, conditions } = readMapping(first);
+    expect(keys).toEqual(['payments', 'orders']);
+    expect(repeatedSources).toEqual(['payments']);
+    expect(conditions).toEqual([]);
+    expect(writeMappings(record, keys, security, settings, conditions)).toEqual(record);
+    settings.payments.syncIndexes = true;
+    const result = writeMappings(record, [...keys, 'users'], security, settings, conditions);
+    const tables = result.mappings[0].tables;
+    expect(tables?.[0].advancedSettings?.syncIndexes).toBe(true);
+    expect(tables?.[2]).toEqual(second);
+    expect(tables?.[3].sourceTable).toBe('users');
+    expect(writeMappings(record, ['orders'], security, settings, conditions)).toEqual({
+      mappings: [{ tables: [other] }],
+      securityEnabled: false,
+    });
+  });
+
   it('keeps schema names, target names, unexposed settings and additional blocks', () => {
     const first = { sourceSchema: 'app', targetSchema: 'replica', tables: [table] };
     const second = { sourceDatabase: 'other', tables: [] };

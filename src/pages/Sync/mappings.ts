@@ -37,8 +37,21 @@ function readConditions({ sourceTable: table, countQuery: query }: TableItem): C
   return conditions;
 }
 
+// The transfer control has one key per source. A saved mapping can send that
+// source to several targets with independent filters and field policies.
+function indexTables(tables: TableItem[]) {
+  const bySource = new Map<string, TableItem>();
+  const repeated = new Set<string>();
+  for (const table of tables) {
+    if (bySource.has(table.sourceTable)) repeated.add(table.sourceTable);
+    else bySource.set(table.sourceTable, table);
+  }
+  return { bySource, repeated };
+}
+
 export function readMapping(mapping?: MappingBlock) {
-  const tables = mapping?.tables || [];
+  const { bySource, repeated } = indexTables(mapping?.tables || []);
+  const tables = [...bySource.values()];
   const security: SecurityOptions = Object.create(null);
   const settings: Record<string, AdvancedSettings> = Object.create(null);
   for (const { sourceTable, fieldSecurity, advancedSettings } of tables) {
@@ -51,7 +64,8 @@ export function readMapping(mapping?: MappingBlock) {
     );
   }
   return {
-    keys: tables.map(({ sourceTable }) => sourceTable),
+    keys: [...bySource.keys()],
+    repeatedSources: [...repeated],
     conditions: tables.flatMap(readConditions),
     settings,
     security,
@@ -68,16 +82,16 @@ export function writeMappings(
   conditions: Condition[],
 ) {
   const [first, ...other] = record?.mappings || [];
-  const previous = new Map(first?.tables?.map((item) => [item.sourceTable, item]));
+  const originals = first?.tables || [];
+  const { bySource, repeated } = indexTables(originals);
   const queries = new Map<string, Condition[]>();
   for (const condition of conditions) {
     if (!queries.has(condition.table)) queries.set(condition.table, []);
     queries.get(condition.table)?.push(condition);
   }
   let securityChanged = false;
-  const tables = keys.map((sourceTable): TableItem => {
-    const original = previous.get(sourceTable);
-    previous.delete(sourceTable);
+  const edits = keys.map((sourceTable): TableItem => {
+    const original = bySource.get(sourceTable);
     const table: TableItem = original ? { ...original } : { sourceTable, targetTable: sourceTable };
     const advanced = settings[sourceTable] || defaults;
     if (
@@ -134,8 +148,24 @@ export function writeMappings(
     }
     return table;
   });
+  const selectedSources = new Set(keys);
+  let tables = edits;
+  if (repeated.size) {
+    // Replace only the first occurrence. Keep later targets in their original
+    // positions and append any newly selected sources.
+    const pending = new Map(edits.map((item) => [item.sourceTable, item]));
+    tables = [];
+    for (const table of originals) {
+      if (!selectedSources.has(table.sourceTable)) continue;
+      tables.push(pending.get(table.sourceTable) ?? table);
+      pending.delete(table.sourceTable);
+    }
+    for (const table of pending.values()) tables.push(table);
+  }
   const mappings = [{ ...first, tables }, ...other];
-  const removedSecurity = [...previous.values()].some((table) => table.fieldSecurity?.length);
+  const removedSecurity = originals.some(
+    (table) => !selectedSources.has(table.sourceTable) && table.fieldSecurity?.length,
+  );
   const securityEnabled =
     !securityChanged && !removedSecurity && record?.securityEnabled !== undefined
       ? record.securityEnabled

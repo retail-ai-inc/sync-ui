@@ -37,6 +37,7 @@ export default function TableConfiguration({
   const [selected, setSelected] = useState('');
   const [active, setActive] = useState('overview');
   const current = keys.includes(selected) ? selected : keys[0];
+  const repeated = mapping.repeatedSources.filter((name) => keys.includes(name));
   const request = useMemo(
     () => ({ sourceType, connection, taskId, role: 'source' }),
     [sourceType, connection, taskId],
@@ -90,6 +91,15 @@ export default function TableConfiguration({
       className="sync-config-container"
       style={{ marginTop: 16, border: '1px solid #f0f0f0', borderRadius: 4, padding: 16 }}
     >
+      {repeated.length > 0 && (
+        <Alert
+          type="warning"
+          showIcon
+          message={`Multiple targets for ${repeated.join(', ')}`}
+          description="Settings apply to the first target for each source. Removing a source removes all its targets in this mapping."
+          style={{ marginBottom: 12 }}
+        />
+      )}
       <Space wrap>
         <Typography.Text strong>{t('selectTableLabel')}</Typography.Text>
         <Select

@@ -224,6 +224,32 @@ test('editing a sync task keeps both mappings and probes only the requested sche
   assert.equal(body.targetConn.host, 'db02.test');
 });
 
+test('renaming a sync task keeps multiple targets for the same source table', async () => {
+  const first = {
+    sourceSchema: 'main',
+    tables: [
+      { sourceTable: 'orders', targetTable: 'orders_archive' },
+      { sourceTable: 'users', targetTable: 'users' },
+      task.mappings[0].tables[0],
+    ],
+  };
+  mocks['GET /api/sync'] = data([{ ...task, mappings: [first], securityEnabled: true }]);
+  await openEditor('/Sync', 'Edit task');
+  await field('taskName').fill('Renamed task');
+  await next();
+  await field('sourceConn_host').waitFor();
+  await next();
+  await field('targetConn_host').waitFor();
+  await next();
+  await expectText('Multiple targets for orders');
+  await next();
+  await dialog.waitFor({ state: 'hidden' });
+  const body = last('PUT /api/sync/100').body;
+  assert.equal(body.taskName, 'Renamed task');
+  assert.equal(body.securityEnabled, true);
+  assert.deepEqual(body.mappings, [first]);
+});
+
 test('editing a backup preserves its field selection, destination and range operators', async () => {
   await go('/backup');
   await expectText(job.name);

@@ -1,0 +1,10 @@
+{
+  "name": "sync-ui-browser-tests",
+  "private": true,
+  "engines": {
+    "node": ">=20"
+  },
+  "devDependencies": {
+    "playwright-core": "1.63.0"
+  }
+}

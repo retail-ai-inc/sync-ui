@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState, useRef } from 'react';
 import {
   Button,
   Dropdown,
@@ -28,37 +28,7 @@ import { useAccess } from '@umijs/max';
 import { EngineTag, PageHeader, Route, StatRow, StatusBadge, Timestamp } from '@/components/ui';
 import { brand, shadow } from '@/theme';
 
-interface SyncConn {
-  host?: string;
-  port?: string;
-  user?: string;
-  password?: string;
-  database?: string;
-}
-
-interface MappingItem {
-  sourceTable: string;
-  targetTable: string;
-}
-
-interface SyncItem {
-  id: number;
-  taskName?: string;
-  sourceType: string;
-  status: string;
-  lastUpdateTime?: string;
-  lastRunTime?: string;
-
-  sourceConn?: SyncConn;
-  targetConn?: SyncConn;
-  mappings?: {
-    sourceDatabase?: string;
-    sourceSchema?: string;
-    tables: MappingItem[];
-    targetDatabase?: string;
-    targetSchema?: string;
-  }[];
-}
+import type { SyncItem, SyncConn } from '@/services/ant-design-pro/syncTypes';
 
 const optionalColumns = [
   { key: 'lastRunTime', label: 'Last run' },
@@ -77,11 +47,16 @@ function scopeOf(record: SyncItem): string {
 
 function databaseOf(
   engine: string,
-  conn?: SyncConn,
-  mapping?: SyncItem['mappings'],
+  conn: SyncConn | undefined,
+  mapping: SyncItem['mappings'],
+  target = false,
 ): string | undefined {
   const named = mapping?.[0];
-  const database = conn?.database || named?.sourceDatabase || named?.sourceSchema;
+  const database =
+    conn?.database ||
+    (target
+      ? named?.targetDatabase || named?.targetSchema
+      : named?.sourceDatabase || named?.sourceSchema);
   if (!database) return undefined;
   // A Redis database is a number, and a bare "0" under a host reads as nothing.
   return (engine || '').toLowerCase() === 'redis' ? `db${database}` : database;
@@ -100,21 +75,27 @@ const SyncList: React.FC = () => {
   const isGuest = !access.canAdmin;
   const guestNote = isGuest ? 'A guest account cannot change tasks' : undefined;
 
+  const loadVersion = useRef(0);
   const loadData = async () => {
+    const version = ++loadVersion.current;
     setLoading(true);
     try {
       const res = await fetchSyncList();
-      if (res.success) {
+      if (version === loadVersion.current && res.success) {
         setSyncList(res.data || []);
       }
     } catch (error) {
-      message.error('Failed to load data');
+      if (version === loadVersion.current) message.error('Failed to load data');
+    } finally {
+      if (version === loadVersion.current) setLoading(false);
     }
-    setLoading(false);
   };
 
   useEffect(() => {
     loadData();
+    return () => {
+      loadVersion.current++;
+    };
   }, []);
 
   const confirm = (
@@ -143,7 +124,7 @@ const SyncList: React.FC = () => {
       try {
         const res = await startSync(record.id);
         if (res.success) {
-          message.success(res.data.msg);
+          message.success(res.data?.msg || 'Started successfully');
           loadData();
         } else {
           message.error('Start failed');
@@ -158,7 +139,7 @@ const SyncList: React.FC = () => {
       try {
         const res = await stopSync(record.id);
         if (res.success) {
-          message.success(res.data.msg);
+          message.success(res.data?.msg || 'Stopped successfully');
           loadData();
         } else {
           message.error('Stop failed');
@@ -256,7 +237,7 @@ const SyncList: React.FC = () => {
           from={record.sourceConn?.host}
           to={record.targetConn?.host}
           fromSub={databaseOf(record.sourceType, record.sourceConn, record.mappings)}
-          toSub={databaseOf(record.sourceType, record.targetConn, record.mappings)}
+          toSub={databaseOf(record.sourceType, record.targetConn, record.mappings, true)}
         />
       ),
     },
@@ -304,6 +285,7 @@ const SyncList: React.FC = () => {
               <Button
                 type="text"
                 size="small"
+                aria-label={running ? 'Stop task' : 'Start task'}
                 danger={running}
                 disabled={isGuest}
                 icon={running ? <PoweroffOutlined /> : <PlayCircleOutlined />}
@@ -318,6 +300,7 @@ const SyncList: React.FC = () => {
                 type="text"
                 size="small"
                 disabled={isGuest}
+                aria-label="Edit task"
                 icon={<EditOutlined />}
                 onClick={(e) => {
                   e.stopPropagation();
@@ -340,7 +323,13 @@ const SyncList: React.FC = () => {
                 ],
               }}
             >
-              <Button type="text" size="small" disabled={isGuest} icon={<MoreOutlined />} />
+              <Button
+                aria-label="Task actions"
+                type="text"
+                size="small"
+                disabled={isGuest}
+                icon={<MoreOutlined />}
+              />
             </Dropdown>
           </Space>
         );

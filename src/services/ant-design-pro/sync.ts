@@ -1,7 +1,4 @@
-/**
- * service/ant-design-pro/sync.ts
- * (No major changes, just referencing that monitor includes "status" field.)
- */
+import type { SchemaField, SyncItem, SyncRecord } from './syncTypes';
 import { request } from '@umijs/max';
 
 /**
@@ -10,7 +7,7 @@ import { request } from '@umijs/max';
 export async function fetchSyncList() {
   return request<{
     success: boolean;
-    data: any[];
+    data: SyncItem[] | null;
   }>('/api/sync', {
     method: 'GET',
   });
@@ -19,8 +16,8 @@ export async function fetchSyncList() {
 /**
  * POST /api/sync
  */
-export async function addSyncTask(data: any) {
-  return request<{ success: boolean; data: any }>('/api/sync', {
+export async function addSyncTask(data: SyncRecord) {
+  return request<{ success: boolean; data: { msg: string } }>('/api/sync', {
     method: 'POST',
     data,
   });
@@ -30,7 +27,7 @@ export async function addSyncTask(data: any) {
  * PUT /api/sync/{id}/start
  */
 export async function startSync(id: number) {
-  return request<{ success: boolean; data: any }>(`/api/sync/${id}/start`, {
+  return request<{ success: boolean; data: { msg: string } }>(`/api/sync/${id}/start`, {
     method: 'PUT',
   });
 }
@@ -39,7 +36,7 @@ export async function startSync(id: number) {
  * PUT /api/sync/{id}/stop
  */
 export async function stopSync(id: number) {
-  return request<{ success: boolean; data: any }>(`/api/sync/${id}/stop`, {
+  return request<{ success: boolean; data: { msg: string } }>(`/api/sync/${id}/stop`, {
     method: 'PUT',
   });
 }
@@ -47,17 +44,15 @@ export async function stopSync(id: number) {
 /**
  * PUT /api/sync/{id}
  */
-export async function updateSync(params: { id: string; body: API.SyncListItem }) {
+export async function updateSync(params: { id: string; body: SyncRecord }) {
   const { id, body } = params;
 
-  // 确保安全选项的字段设置也被传递到后端
   const requestBody = {
     ...body,
-    // 如果存在字段安全设置，确保它们被包含
     securityOptions: body.securityOptions || {},
   };
 
-  return request(`/api/sync/${id}`, {
+  return request<{ success: boolean }>(`/api/sync/${id}`, {
     method: 'PUT',
     data: requestBody,
   });
@@ -67,34 +62,38 @@ export async function updateSync(params: { id: string; body: API.SyncListItem })
  * DELETE /api/sync/{id}
  */
 export async function deleteSyncTask(id: number) {
-  return request<{ success: boolean; data: any }>(`/api/sync/${id}`, {
+  return request<{ success: boolean; data: { msg: string } }>(`/api/sync/${id}`, {
     method: 'DELETE',
   });
 }
 
 /**
  * POST /api/test-connection
- * 测试数据库连接并返回所有表
  */
-export async function testConnection(params: {
-  dbType: string;
-  host: string;
-  port: string;
-  user: string;
-  password: string;
-  database: string;
-  // 编辑既有任务/备份任务时带上，让后端把表单里的掩码解析成已存的密码
-  taskId?: string;
-  role?: string;
-  backupId?: string;
-}) {
+export async function testConnection(
+  params: {
+    dbType: string;
+    host: string;
+    port: string;
+    user: string;
+    password: string;
+    database: string;
+    // The server uses the saved ID and role to resolve a masked password.
+    taskId?: string;
+    role?: string;
+    backupId?: string;
+  },
+  signal?: AbortSignal,
+) {
   return request<{
     success: boolean;
     data: {
-      tables?: string[];
+      tables?: string[] | null;
       message?: string;
     };
   }>('/api/test-connection', {
+    signal,
+    skipErrorHandler: true,
     method: 'POST',
     data: params,
   });
@@ -103,28 +102,31 @@ export async function testConnection(params: {
 /**
  * POST /api/tables/schema
  */
-export async function getTableSchema(params: {
-  sourceType: string;
-  connection: {
-    host: string;
-    port: string;
-    user: string;
-    password: string;
-    database: string;
-  };
-  tableName: string;
-  // 编辑既有任务/备份任务时带上，让后端把表单里的掩码解析成已存的密码
-  taskId?: string;
-  role?: string;
-  backupId?: string;
-}) {
-  return request('/api/tables/schema', {
-    method: 'POST',
-    data: params,
-  });
+export async function getTableSchema(
+  params: {
+    sourceType: string;
+    connection: {
+      host: string;
+      port: string;
+      user: string;
+      password: string;
+      database: string;
+    };
+    tableName: string;
+    // The server uses the saved ID and role to resolve a masked password.
+    taskId?: string;
+    role?: string;
+    backupId?: string;
+  },
+  signal?: AbortSignal,
+) {
+  return request<{ success: boolean; data: { fields: SchemaField[] | null }; message?: string }>(
+    '/api/tables/schema',
+    {
+      signal,
+      skipErrorHandler: true,
+      method: 'POST',
+      data: params,
+    },
+  );
 }
-
-/**
- * GET /api/changestreams/status
- * 获取 ChangeStreams 状态信息
- */

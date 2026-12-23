@@ -30,6 +30,17 @@ npm start
 npm run build
 ```
 
+### Release
+
+Push a version tag:
+
+```bash
+git tag v1.2.0
+git push origin v1.2.0
+```
+
+GitHub Actions builds the project and publishes `dist.zip` and `dist.zip.sha256` as a release of that tag. Install with `yarn`, and commit `yarn.lock` when a dependency changes: the release is built from it.
+
 ### Check code style
 
 ```bash

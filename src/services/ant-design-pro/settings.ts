@@ -42,8 +42,12 @@ export interface ReplicationSettingsResponse {
 }
 
 /** GET /api/settings */
-export async function getReplicationSettings() {
-  return request<ReplicationSettingsResponse>('/api/settings', { method: 'GET' });
+export async function getReplicationSettings(signal?: AbortSignal) {
+  return request<ReplicationSettingsResponse>('/api/settings', {
+    method: 'GET',
+    signal,
+    skipErrorHandler: true,
+  });
 }
 
 /** PUT /api/settings */
@@ -51,5 +55,6 @@ export async function updateReplicationSettings(body: ReplicationSettings) {
   return request<ReplicationSettingsResponse>('/api/settings', {
     method: 'PUT',
     data: body,
+    skipErrorHandler: true,
   });
 }

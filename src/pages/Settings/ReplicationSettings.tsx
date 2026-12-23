@@ -1,15 +1,74 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Alert, Button, Form, InputNumber, Skeleton, Switch, Typography, message } from 'antd';
-import { useIntl } from '@umijs/max';
+import { useAccess, useIntl } from '@umijs/max';
 import {
   getReplicationSettings,
   updateReplicationSettings,
   type ReplicationSettings as Settings,
 } from '@/services/ant-design-pro/settings';
 import { PageHeader, SectionCard } from '@/components/ui';
+import { apiErrorMessage } from '@/utils/apiError';
 import { brand, shadow } from '@/theme';
 
 const { Text } = Typography;
+
+/** A numeric setting. The unit lives in the label, the zero rule in the hint. */
+const NumberField = ({
+  name,
+  label,
+  hint,
+  suffix,
+  override,
+}: {
+  name: keyof Settings;
+  override?: React.ReactNode;
+  label: string;
+  hint?: React.ReactNode;
+  suffix?: string;
+}) => (
+  <Form.Item
+    label={label}
+    name={name}
+    rules={[
+      {
+        type: name === 'lagAlertSeconds' ? 'number' : 'integer',
+        min: 0,
+        max: Number.MAX_SAFE_INTEGER,
+        message:
+          name === 'lagAlertSeconds'
+            ? 'Enter a non-negative number'
+            : 'Enter a non-negative whole number',
+      },
+    ]}
+    extra={override ?? hint}
+    style={{ marginBottom: 0 }}
+  >
+    <InputNumber min={0} style={{ width: '100%' }} addonAfter={suffix} />
+  </Form.Item>
+);
+
+/** A switch, with the consequence of turning it on written beside it. */
+const ToggleField = ({
+  name,
+  label,
+  hint,
+  override,
+}: {
+  name: keyof Settings;
+  override?: React.ReactNode;
+  label: string;
+  hint?: React.ReactNode;
+}) => (
+  <Form.Item
+    label={label}
+    name={name}
+    valuePropName="checked"
+    extra={override ?? hint}
+    style={{ marginBottom: 0 }}
+  >
+    <Switch />
+  </Form.Item>
+);
 
 /**
  * The settings a task reads when it next starts.
@@ -21,20 +80,32 @@ const { Text } = Typography;
  */
 const ReplicationSettings: React.FC = () => {
   const intl = useIntl();
+  const { canAdmin } = useAccess();
+  const [loaded, setLoaded] = useState<Settings>();
   const [form] = Form.useForm<Settings>();
   const [loading, setLoading] = useState<boolean>(true);
   const [saving, setSaving] = useState<boolean>(false);
   const [dirty, setDirty] = useState<boolean>(false);
   const [overridden, setOverridden] = useState<Record<string, string>>({});
 
-  const t = (id: string, fallback: string) => intl.formatMessage({ id, defaultMessage: fallback });
+  const t = useCallback(
+    (id: string, fallback: string) => intl.formatMessage({ id, defaultMessage: fallback }),
+    [intl],
+  );
+  const request = useRef<AbortController>();
 
-  const load = async () => {
+  const load = useCallback(async () => {
+    request.current?.abort();
+    const controller = new AbortController();
+    request.current = controller;
     setLoading(true);
+    setLoaded(undefined);
     try {
-      const response = await getReplicationSettings();
+      const response = await getReplicationSettings(controller.signal);
+      if (controller.signal.aborted) return;
       if (response?.success && response.data) {
         form.setFieldsValue(response.data);
+        setLoaded(response.data);
         setOverridden(response.overridden ?? {});
         setDirty(false);
       } else {
@@ -44,22 +115,26 @@ const ReplicationSettings: React.FC = () => {
         );
       }
     } catch (error) {
-      message.error(t('pages.settings.replication.loadFailed', 'Could not read the settings'));
+      if (!controller.signal.aborted) {
+        message.error(t('pages.settings.replication.loadFailed', 'Could not read the settings'));
+      }
     } finally {
-      setLoading(false);
+      if (!controller.signal.aborted) setLoading(false);
     }
-  };
+  }, [form, t]);
 
   useEffect(() => {
     load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+    return () => request.current?.abort();
+  }, [load]);
 
   const save = async (values: Settings) => {
+    if (!loaded || !canAdmin || saving) return;
     setSaving(true);
     try {
       const response = await updateReplicationSettings(values);
       if (response?.success) {
+        if (response.data) form.setFieldsValue(response.data);
         setOverridden(response.overridden ?? {});
         setDirty(false);
         message.success(
@@ -68,11 +143,10 @@ const ReplicationSettings: React.FC = () => {
       } else {
         message.error(response?.message ?? t('pages.settings.replication.saveFailed', 'Not saved'));
       }
-    } catch (error: any) {
-      // The server refuses a negative value and says which field; that message
-      // is more useful than a generic one.
-      const detail = error?.response?.data?.message ?? error?.data?.message;
-      message.error(detail ?? t('pages.settings.replication.saveFailed', 'Not saved'));
+    } catch (error) {
+      message.error(
+        apiErrorMessage(error) || t('pages.settings.replication.saveFailed', 'Not saved'),
+      );
     } finally {
       setSaving(false);
     }
@@ -90,40 +164,6 @@ const ReplicationSettings: React.FC = () => {
         {overridden[field]}
       </Text>
     ) : undefined;
-
-  /** A numeric setting. The unit lives in the label, the zero rule in the hint. */
-  const Number: React.FC<{
-    name: keyof Settings;
-    label: string;
-    hint?: React.ReactNode;
-    suffix?: string;
-  }> = ({ name, label, hint, suffix }) => (
-    <Form.Item
-      label={label}
-      name={name as string}
-      extra={overrideNote(name) ?? hint}
-      style={{ marginBottom: 0 }}
-    >
-      <InputNumber min={0} style={{ width: '100%' }} addonAfter={suffix} />
-    </Form.Item>
-  );
-
-  /** A switch, with the consequence of turning it on written beside it. */
-  const Toggle: React.FC<{ name: keyof Settings; label: string; hint?: React.ReactNode }> = ({
-    name,
-    label,
-    hint,
-  }) => (
-    <Form.Item
-      label={label}
-      name={name as string}
-      valuePropName="checked"
-      extra={overrideNote(name) ?? hint}
-      style={{ marginBottom: 0 }}
-    >
-      <Switch />
-    </Form.Item>
-  );
 
   const grid: React.CSSProperties = {
     display: 'grid',
@@ -157,9 +197,18 @@ const ReplicationSettings: React.FC = () => {
         >
           <Skeleton active paragraph={{ rows: 8 }} />
         </div>
+      ) : !loaded ? (
+        <Alert
+          type="error"
+          showIcon
+          message={t('pages.settings.replication.loadFailed', 'Could not read the settings')}
+        />
       ) : (
         <Form
           form={form}
+          clearOnDestroy
+          initialValues={loaded}
+          disabled={!canAdmin || saving}
           layout="vertical"
           onFinish={save}
           onValuesChange={() => setDirty(true)}
@@ -173,14 +222,16 @@ const ReplicationSettings: React.FC = () => {
             )}
           >
             <div style={grid}>
-              <Number
+              <NumberField
                 name="verifyIntervalSeconds"
+                override={overrideNote('verifyIntervalSeconds')}
                 label={t('pages.settings.replication.verifyInterval', 'Interval')}
                 suffix="sec"
                 hint="0 leaves the check off."
               />
-              <Toggle
+              <ToggleField
                 name="verifyRepair"
+                override={overrideNote('verifyRepair')}
                 label={t('pages.settings.replication.verifyRepair', 'Repair what it finds')}
                 hint={t(
                   'pages.settings.replication.verifyRepairNote',
@@ -195,8 +246,9 @@ const ReplicationSettings: React.FC = () => {
             description="How far behind a task may fall before it is reported."
           >
             <div style={grid}>
-              <Number
+              <NumberField
                 name="lagAlertSeconds"
+                override={overrideNote('lagAlertSeconds')}
                 label={t('pages.settings.replication.lagAlert', 'Lag alert')}
                 suffix="sec"
                 hint="0 keeps the built-in threshold."
@@ -209,8 +261,9 @@ const ReplicationSettings: React.FC = () => {
             description="What a task does when the position it stored can no longer be used — a Redis source that restarted, for instance."
           >
             <div style={{ display: 'grid', gap: 20 }}>
-              <Toggle
+              <ToggleField
                 name="recopyOnUnusablePosition"
+                override={overrideNote('recopyOnUnusablePosition')}
                 label={t(
                   'pages.settings.replication.recopy',
                   'Copy the source again when the stored position cannot be used',
@@ -221,8 +274,9 @@ const ReplicationSettings: React.FC = () => {
                 )}
               />
               <div style={grid}>
-                <Number
+                <NumberField
                   name="redisBufferMaxBytes"
+                  override={overrideNote('redisBufferMaxBytes')}
                   label={t('pages.settings.replication.redisBuffer', 'Redis buffer per shard')}
                   suffix="bytes"
                   hint={t(
@@ -242,38 +296,45 @@ const ReplicationSettings: React.FC = () => {
             )}
           >
             <div style={grid}>
-              <Number
+              <NumberField
                 name="batchMaxEvents"
+                override={overrideNote('batchMaxEvents')}
                 label={t('pages.settings.replication.batchEvents', 'Events per batch')}
               />
-              <Number
+              <NumberField
                 name="batchMaxBytes"
+                override={overrideNote('batchMaxBytes')}
                 label={t('pages.settings.replication.batchBytes', 'Bytes per batch')}
                 suffix="bytes"
               />
-              <Number
+              <NumberField
                 name="queueMaxEvents"
+                override={overrideNote('queueMaxEvents')}
                 label={t('pages.settings.replication.queueEvents', 'Events queued')}
               />
-              <Number
+              <NumberField
                 name="queueMaxBytes"
+                override={overrideNote('queueMaxBytes')}
                 label={t('pages.settings.replication.queueBytes', 'Bytes queued')}
                 suffix="bytes"
               />
-              <Number
+              <NumberField
                 name="snapshotQueueMaxEvents"
+                override={overrideNote('snapshotQueueMaxEvents')}
                 label={t(
                   'pages.settings.replication.snapshotQueueEvents',
                   'Events queued by a first copy',
                 )}
               />
-              <Number
+              <NumberField
                 name="flushIntervalMs"
+                override={overrideNote('flushIntervalMs')}
                 label={t('pages.settings.replication.flushInterval', 'Batch wait')}
                 suffix="ms"
               />
-              <Number
+              <NumberField
                 name="copyBatchRows"
+                override={overrideNote('copyBatchRows')}
                 label={t('pages.settings.replication.copyBatchRows', 'Rows per copy round trip')}
               />
             </div>
@@ -285,8 +346,9 @@ const ReplicationSettings: React.FC = () => {
           >
             <div style={{ display: 'grid', gap: 20 }}>
               <div style={grid}>
-                <Number
+                <NumberField
                   name="mongoStreamAwaitMs"
+                  override={overrideNote('mongoStreamAwaitMs')}
                   label={t('pages.settings.replication.streamAwait', 'Change stream await window')}
                   suffix="ms"
                   hint={t(
@@ -295,8 +357,9 @@ const ReplicationSettings: React.FC = () => {
                   )}
                 />
               </div>
-              <Toggle
+              <ToggleField
                 name="mongoWholeDocuments"
+                override={overrideNote('mongoWholeDocuments')}
                 label={t(
                   'pages.settings.replication.wholeDocuments',
                   'Replicate updates as whole documents',
@@ -324,7 +387,7 @@ const ReplicationSettings: React.FC = () => {
                     <Form.Item
                       name="mongoNoTransaction"
                       valuePropName="checked"
-                      noStyle
+                      style={{ marginBottom: 0 }}
                       extra={overrideNote('mongoNoTransaction')}
                     >
                       <Switch />
@@ -361,7 +424,7 @@ const ReplicationSettings: React.FC = () => {
             <Button onClick={load} disabled={saving}>
               {t('pages.settings.replication.reload', 'Reload')}
             </Button>
-            <Button type="primary" htmlType="submit" loading={saving} onClick={() => form.submit()}>
+            <Button type="primary" htmlType="submit" loading={saving}>
               {t('pages.settings.replication.save', 'Save')}
             </Button>
           </div>

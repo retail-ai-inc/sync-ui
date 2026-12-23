@@ -1,6 +1,3 @@
-// @import '~antd/es/style/themes/default.less';
-
-// Tab布局稳定性样式
 .backup-tab-container {
   .ant-tabs-content-holder {
     overflow: hidden;
@@ -16,14 +13,12 @@
         overflow: hidden;
 
         .tab-content-wrapper {
-          // 确保所有Tab内容区域有相同的尺寸
           height: 300px !important;
           min-height: 300px !important;
           max-height: 300px !important;
           overflow-y: auto !important;
           overflow-x: hidden !important;
 
-          // 防止滚动条影响布局
           &::-webkit-scrollbar {
             width: 8px;
           }
@@ -43,7 +38,6 @@
           }
         }
 
-        // Field Selection选项卡特殊处理
         &[data-node-key='fields'] {
           .table-actions {
             flex-shrink: 0;
@@ -77,7 +71,6 @@
   }
 
   .ant-tabs-tab {
-    // 确保Tab按钮尺寸稳定
     min-width: 100px;
     text-align: center;
 
@@ -87,7 +80,6 @@
     }
   }
 
-  // 为Tab内容中的Table组件添加特殊控制
   .tab-content-wrapper {
     .table-actions {
       flex-shrink: 0;
@@ -118,7 +110,6 @@
   }
 }
 
-// Field Selection专用Table样式
 .backup-field-table {
   &.ant-table-wrapper {
     height: auto !important;
@@ -140,7 +131,6 @@
 
         .ant-table-tbody {
           .ant-table-row {
-            // 确保表格行高度一致
             height: auto;
 
             .ant-table-cell {
@@ -156,9 +146,7 @@
   }
 }
 
-// 主容器稳定性样式
 .backup-config-container {
-  // 确保容器尺寸稳定
   width: 100% !important;
   min-width: 100% !important;
   max-width: 100% !important;
@@ -168,88 +156,36 @@
   overflow: hidden !important;
   box-sizing: border-box !important;
 
-  // 防止内容溢出
   * {
     box-sizing: border-box;
   }
 }
 
-// .backup-container {
-//   padding: 20px;
-// }
+.backup-table .ant-table-cell-fix-right {
+  background-color: #fff !important;
+  z-index: 10 !important;
+}
+.backup-table .ant-table-thead > tr > th.ant-table-cell-fix-right {
+  background-color: #fafafa !important;
+}
+.backup-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix-right {
+  background-color: #f5f5f5 !important;
+}
 
-// .job-list-container {
-//   .job-card {
-//     margin-bottom: 24px;
-//   }
+.column-selection-list {
+  max-height: 300px;
+  overflow-y: auto;
+}
 
-//   .column-selection-list {
-//     max-height: 300px;
-//     overflow-y: auto;
-//     padding: 8px;
+.backup-tab-container {
+  .ant-tabs-nav {
+    margin-bottom: 0;
+  }
 
-//     .column-selection-item {
-//       margin-bottom: 8px;
-//     }
-//   }
-// }
-
-// .modal-form {
-//   max-height: 500px;
-//   overflow-y: auto;
-// }
-
-// .table-fields-container {
-//   margin-top: 16px;
-
-//   .field-header {
-//     display: flex;
-//     justify-content: space-between;
-//     align-items: center;
-//     margin-bottom: 8px;
-//   }
-// }
-
-// .query-builder {
-//   .table-selector {
-//     margin-bottom: 16px;
-
-//     .label {
-//       font-weight: 500;
-//     }
-//   }
-
-//   .add-query-field {
-//     margin-top: 16px;
-//     padding: 16px;
-//     background: @background-color-light;
-//     border-radius: 4px;
-//   }
-
-//   .query-field-list {
-//     margin-top: 16px;
-
-//     .query-field-item {
-//       display: flex;
-//       align-items: center;
-//       margin-bottom: 8px;
-//       padding: 8px;
-//       background: @background-color-light;
-//       border-radius: 4px;
-
-//       .field-info {
-//         flex: 1;
-//       }
-
-//       .field-actions {
-//         margin-left: 8px;
-//       }
-//     }
-//   }
-// }
-
-// .help-text {
-//   color: @text-color-secondary;
-//   font-size: 12px;
-//   margin-bottom: 16px;
-// }
+  .tab-content-wrapper {
+    padding: 16px;
+    background: #fff;
+    border: 1px solid #f0f0f0;
+    border-top: 0;
+  }
+}

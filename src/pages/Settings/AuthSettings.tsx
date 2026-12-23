@@ -1,16 +1,16 @@
 import React, { useState, useEffect } from 'react';
-import { PageContainer } from '@ant-design/pro-components';
-import { Card, Form, Switch, Button, Upload, message, Spin, Alert, Space, Typography } from 'antd';
+import { Button, Descriptions, Form, Skeleton, Switch, Upload, message } from 'antd';
 import { UploadOutlined, InfoCircleOutlined } from '@ant-design/icons';
 import { useIntl } from '@umijs/max';
+import { Endpoint, PageHeader, SectionCard } from '@/components/ui';
+import { brand } from '@/theme';
 import {
   getOAuthConfig,
   updateOAuthSettings,
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   uploadOAuthConfig,
 } from '@/services/ant-design-pro/oauth';
-
-const { Text } = Typography;
+import { authFetch } from '@/utils/authFetch';
 
 const AuthSettings: React.FC = () => {
   const intl = useIntl();
@@ -165,7 +165,7 @@ const AuthSettings: React.FC = () => {
             const requestBody = JSON.stringify(oauthConfigData);
             console.log('请求体JSON字符串:', requestBody);
 
-            const response = await fetch(`/api/oauth/google/config?provider=google`, {
+            const response = await authFetch(`/api/oauth/google/config?provider=google`, {
               method: 'PUT',
               headers: headers,
               body: requestBody,
@@ -309,62 +309,80 @@ const AuthSettings: React.FC = () => {
   };
 
   return (
-    <PageContainer title={intl.formatMessage({ id: 'pages.settings.auth.title' })}>
-      <Card>
-        <Spin spinning={loading}>
-          {loading ? (
-            <div style={{ padding: '50px 0', textAlign: 'center' }}>
-              {intl.formatMessage({ id: 'pages.settings.auth.loading' })}
-            </div>
-          ) : (
-            <Form
-              form={form}
-              layout="vertical"
-              onFinish={handleSubmit}
-              initialValues={{ googleOAuthEnabled: oauthEnabled }}
-            >
+    <div style={{ padding: '20px 24px 32px', maxWidth: 1180 }}>
+      <PageHeader
+        title={intl.formatMessage({ id: 'pages.settings.auth.title' })}
+        description="How people sign in to this console. The password account always works; Google sign-in is added on top of it."
+      />
+
+      {loading ? (
+        <div
+          style={{
+            padding: 24,
+            background: brand.surface,
+            border: `1px solid ${brand.line}`,
+            borderRadius: 12,
+          }}
+        >
+          <Skeleton active paragraph={{ rows: 6 }} />
+        </div>
+      ) : (
+        <Form
+          form={form}
+          layout="vertical"
+          onFinish={handleSubmit}
+          initialValues={{ googleOAuthEnabled: oauthEnabled }}
+          requiredMark={false}
+        >
+          <SectionCard
+            title="Google sign-in"
+            description={intl.formatMessage({ id: 'pages.settings.auth.configHelp.description' })}
+          >
+            <div style={{ display: 'grid', gap: 20 }}>
               <Form.Item
                 name="googleOAuthEnabled"
                 label={intl.formatMessage({ id: 'pages.settings.auth.enableGoogleOAuth' })}
                 valuePropName="checked"
+                style={{ marginBottom: 0 }}
               >
                 <Switch />
               </Form.Item>
 
-              {oauthConfig && oauthConfig.clientId && (
-                <Alert
-                  type="info"
-                  message={intl.formatMessage({ id: 'pages.settings.auth.currentConfig' })}
-                  description={
-                    <div>
-                      <p>
-                        {intl.formatMessage(
-                          { id: 'pages.settings.auth.clientId' },
-                          { id: oauthConfig.clientId },
-                        )}
-                      </p>
-                      <p>
-                        {intl.formatMessage(
-                          { id: 'pages.settings.auth.redirectUri' },
-                          { uri: oauthConfig.redirectUri },
-                        )}
-                      </p>
-                      <p>
-                        {intl.formatMessage(
-                          { id: 'pages.settings.auth.scopes' },
-                          { scopes: oauthConfig.scopes?.join(', ') },
-                        )}
-                      </p>
-                    </div>
-                  }
-                  style={{ marginBottom: 24 }}
+              {oauthConfig && oauthConfig.clientId ? (
+                <Descriptions
+                  size="small"
+                  column={1}
+                  bordered
+                  title={intl.formatMessage({ id: 'pages.settings.auth.currentConfig' })}
+                  items={[
+                    {
+                      key: 'clientId',
+                      label: 'Client ID',
+                      children: <Endpoint value={oauthConfig.clientId} />,
+                    },
+                    {
+                      key: 'redirect',
+                      label: 'Redirect URI',
+                      children: <Endpoint value={oauthConfig.redirectUri} />,
+                    },
+                    {
+                      key: 'scopes',
+                      label: 'Scopes',
+                      children: (
+                        <span style={{ fontSize: 12.5, color: brand.body }}>
+                          {oauthConfig.scopes?.join(', ') || '—'}
+                        </span>
+                      ),
+                    },
+                  ]}
                 />
-              )}
+              ) : null}
 
               <Form.Item
                 shouldUpdate={(prevValues, currentValues) =>
                   prevValues.googleOAuthEnabled !== currentValues.googleOAuthEnabled
                 }
+                style={{ marginBottom: 0 }}
               >
                 {({ getFieldValue }) =>
                   getFieldValue('googleOAuthEnabled') ? (
@@ -372,6 +390,7 @@ const AuthSettings: React.FC = () => {
                       name="configFile"
                       label={intl.formatMessage({ id: 'pages.settings.auth.uploadConfig' })}
                       extra={intl.formatMessage({ id: 'pages.settings.auth.configFileHint' })}
+                      style={{ marginBottom: 0 }}
                     >
                       <Upload {...uploadProps} maxCount={1}>
                         <Button icon={<UploadOutlined />}>
@@ -383,34 +402,33 @@ const AuthSettings: React.FC = () => {
                 }
               </Form.Item>
 
-              <Alert
-                message={intl.formatMessage({ id: 'pages.settings.auth.configHelp.title' })}
-                description={
-                  <Space direction="vertical">
-                    <Text>
-                      {intl.formatMessage({ id: 'pages.settings.auth.configHelp.description' })}
-                    </Text>
-                    <Text type="secondary">
-                      <InfoCircleOutlined />{' '}
-                      {intl.formatMessage({ id: 'pages.settings.auth.configHelp.hint' })}
-                    </Text>
-                  </Space>
-                }
-                type="info"
-                showIcon
-                style={{ marginBottom: 24 }}
-              />
+              <div
+                style={{
+                  display: 'flex',
+                  gap: 8,
+                  padding: '12px 14px',
+                  fontSize: 12.5,
+                  lineHeight: 1.65,
+                  color: brand.muted,
+                  background: brand.raised,
+                  border: `1px solid ${brand.lineSoft}`,
+                  borderRadius: 10,
+                }}
+              >
+                <InfoCircleOutlined style={{ marginTop: 3, color: brand.faint }} />
+                <span>{intl.formatMessage({ id: 'pages.settings.auth.configHelp.hint' })}</span>
+              </div>
 
-              <Form.Item>
+              <div>
                 <Button type="primary" htmlType="submit" loading={saveLoading}>
                   {intl.formatMessage({ id: 'pages.settings.auth.save' })}
                 </Button>
-              </Form.Item>
-            </Form>
-          )}
-        </Spin>
-      </Card>
-    </PageContainer>
+              </div>
+            </div>
+          </SectionCard>
+        </Form>
+      )}
+    </div>
   );
 };
 

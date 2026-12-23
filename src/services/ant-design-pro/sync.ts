@@ -45,53 +45,6 @@ export async function stopSync(id: number) {
 }
 
 /**
- * GET /api/sync/{id}/monitor
- * now returns "status" in data
- */
-export async function fetchMonitorData(id: number) {
-  return request<{
-    success: boolean;
-    data: {
-      progress: number;
-      tps: number;
-      delay: number;
-      status: string;
-    };
-  }>(`/api/sync/${id}/monitor`, {
-    method: 'GET',
-  });
-}
-
-/**
- * GET /api/sync/{id}/metrics
- */
-export async function fetchSyncMetrics(id: number, params: any) {
-  return request<{
-    success: boolean;
-    data: {
-      rowCountTrend: any[];
-      syncEventStats: any[];
-    };
-  }>(`/api/sync/${id}/metrics`, {
-    method: 'GET',
-    params,
-  });
-}
-
-/**
- * GET /api/sync/{id}/logs
- */
-export async function fetchSyncLogs(id: number, params: any) {
-  return request<{
-    success: boolean;
-    data: any[];
-  }>(`/api/sync/${id}/logs`, {
-    method: 'GET',
-    params,
-  });
-}
-
-/**
  * PUT /api/sync/{id}
  */
 export async function updateSync(params: { id: string; body: API.SyncListItem }) {
@@ -120,6 +73,34 @@ export async function deleteSyncTask(id: number) {
 }
 
 /**
+ * POST /api/test-connection
+ * 测试数据库连接并返回所有表
+ */
+export async function testConnection(params: {
+  dbType: string;
+  host: string;
+  port: string;
+  user: string;
+  password: string;
+  database: string;
+  // 编辑既有任务/备份任务时带上，让后端把表单里的掩码解析成已存的密码
+  taskId?: string;
+  role?: string;
+  backupId?: string;
+}) {
+  return request<{
+    success: boolean;
+    data: {
+      tables?: string[];
+      message?: string;
+    };
+  }>('/api/test-connection', {
+    method: 'POST',
+    data: params,
+  });
+}
+
+/**
  * POST /api/tables/schema
  */
 export async function getTableSchema(params: {
@@ -132,6 +113,10 @@ export async function getTableSchema(params: {
     database: string;
   };
   tableName: string;
+  // 编辑既有任务/备份任务时带上，让后端把表单里的掩码解析成已存的密码
+  taskId?: string;
+  role?: string;
+  backupId?: string;
 }) {
   return request('/api/tables/schema', {
     method: 'POST',
@@ -140,70 +125,6 @@ export async function getTableSchema(params: {
 }
 
 /**
- * GET /api/sync/{id}/tables
- * 获取同步任务的表详情及同步数据量
- */
-export interface SyncTableItem {
-  tableName: string;
-  syncedToday: number;
-  totalRows: number;
-  lastSyncTime: string;
-}
-
-export interface SyncTablesResponse {
-  success: boolean;
-  data: {
-    syncDate: string;
-    tableCount: number;
-    tables: SyncTableItem[];
-    taskId: string;
-  };
-}
-
-export async function fetchSyncTables(id: number) {
-  return request<SyncTablesResponse>(`/api/sync/${id}/tables`, {
-    method: 'GET',
-  });
-}
-
-/**
  * GET /api/changestreams/status
  * 获取 ChangeStreams 状态信息
  */
-export interface ChangeStreamItem {
-  errors: number;
-  executed: number;
-  name: string;
-  pending: number;
-  received: number;
-  task_id: string;
-  operations?: {
-    deleted: number;
-    inserted: number;
-    updated: number;
-  };
-}
-
-export interface ChangeStreamsSummary {
-  active_streams: number;
-  processing_rate: string;
-  total_executed: number;
-  total_pending: number;
-  total_received: number;
-}
-
-export interface ChangeStreamsResponse {
-  success: boolean;
-  data: {
-    changestreams: ChangeStreamItem[];
-    last_updated: string;
-    summary: ChangeStreamsSummary;
-    tasks_count: number;
-  };
-}
-
-export async function fetchChangeStreamsStatus() {
-  return request<ChangeStreamsResponse>('/api/changestreams/status', {
-    method: 'GET',
-  });
-}

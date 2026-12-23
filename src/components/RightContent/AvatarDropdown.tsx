@@ -6,7 +6,7 @@ import {
   LockOutlined,
   TeamOutlined,
   SafetyOutlined,
-  CodeOutlined,
+  ControlOutlined,
 } from '@ant-design/icons';
 import { history, useModel } from '@umijs/max';
 import { Spin } from 'antd';
@@ -104,9 +104,9 @@ export const AvatarDropdown: React.FC<GlobalHeaderRightProps> = ({ menu, childre
       history.push('/settings/auth');
       return;
     }
-    // 处理SQL Debug Tool菜单项点击
-    if (key === 'sqlDebug') {
-      history.push('/sql-debug');
+    // 复制参数设置
+    if (key === 'replicationSettings') {
+      history.push('/settings/replication');
       return;
     }
     history.push(`/account/${key}`);
@@ -174,9 +174,9 @@ export const AvatarDropdown: React.FC<GlobalHeaderRightProps> = ({ menu, childre
             label: intl.formatMessage({ id: 'menu.account.authSettings' }),
           },
           {
-            key: 'sqlDebug',
-            icon: <CodeOutlined />,
-            label: intl.formatMessage({ id: 'menu.account.sqlDebug' }),
+            key: 'replicationSettings',
+            icon: <ControlOutlined />,
+            label: intl.formatMessage({ id: 'menu.account.replicationSettings' }),
           },
         ]
       : []),

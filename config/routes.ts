@@ -23,7 +23,6 @@ export default [
       { component: './404' },
     ],
   },
-  { path: '/dashboard', name: 'dashboard', icon: 'dashboard', component: './Dashboard' },
   {
     name: 'sync',
     icon: 'sync',
@@ -31,18 +30,14 @@ export default [
     component: './Sync',
   },
   {
-    path: '/Sync/monitor',
-    name: 'DataSyncMonitoring',
-    component: './Sync/Monitor',
-    hideInMenu: true, // 不在菜单中显示
-  },
-  {
     name: 'backup',
     icon: 'cloudUpload',
     path: '/backup',
     component: './Backup',
   },
-  { path: '/', redirect: '/dashboard' },
+  // The overview page it used to land on was the one Grafana now carries; the
+  // task list is what somebody opening this actually works in.
+  { path: '/', redirect: '/Sync' },
   {
     path: '/auth/google/callback',
     component: './User/GoogleCallback',
@@ -64,14 +59,12 @@ export default [
         name: 'authSettings',
         component: './Settings/AuthSettings',
       },
+      {
+        path: '/settings/replication',
+        name: 'replicationSettings',
+        component: './Settings/ReplicationSettings',
+      },
       // 可以在此添加更多设置子页面
     ],
-  },
-  {
-    path: '/sql-debug',
-    name: 'SQLDebugTool',
-    icon: 'CodeOutlined',
-    component: './SqlDebug',
-    hideInMenu: true,
   },
 ];

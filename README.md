@@ -1,64 +1,80 @@
-# Sync
+# Sync UI
 
-## Environment Prepare
+Sync UI is the web console for replication tasks, scheduled backups, Google sign-in and replication settings. It uses React 18, Umi Max and Ant Design.
 
-Install `node_modules`:
+## Run locally
+
+Use Node.js 22 and Yarn Classic 1.22 for development and release builds. The root package declares Node.js 18.12 or newer. The optional browser tests require Node.js 20 or newer.
 
 ```bash
-npm install
+yarn install --frozen-lockfile
+yarn start:dev
 ```
 
-or
+Installation runs `max setup` to generate Umi's runtime and TypeScript declarations. Run `yarn postinstall` to regenerate them if necessary. When application dependencies change, update and commit `yarn.lock` alongside `package.json`.
+
+In development the proxy sends `/api/*` to `http://localhost:8080` by default. Override the target with the variable for the selected script. Choose a trusted backend because requests can carry sign-in credentials and connection settings.
+
+| Script                            | Environment variable |
+| --------------------------------- | -------------------- |
+| `npm start` / `npm run start:dev` | `SYNC_UI_DEV_API`    |
+| `npm run start:test`              | `SYNC_UI_TEST_API`   |
+| `npm run start:pre`               | `SYNC_UI_PRE_API`    |
 
 ```bash
-yarn
+SYNC_UI_DEV_API=http://127.0.0.1:8080 npm run start:dev
 ```
 
-## Provided Scripts
-
-Scripts provided in `package.json`. It's safe to modify or add additional script:
-
-### Start project
+## Check changes
 
 ```bash
-npm start
+npm run lint         # Check ESLint, Prettier and TypeScript
+npm test             # Run Jest
+npm run lint:fix     # Apply ESLint fixes
+npm run prettier     # Format files
 ```
 
-### Build project
+## Build and preview
 
 ```bash
+npm run build        # Write production assets to ./dist
+npm run preview      # Build and preview locally on port 8000
+```
+
+Build in a separate checkout if you need to keep an existing `dist/`. The production host must serve the application at `/`, fall back to `index.html` for client routes and forward `/api/` to Sync. Development proxy variables do not configure the production host. The build writes the unpacked files only.
+
+## Chromium regression tests
+
+Run these commands from the repository root after installing the application dependencies. The locked browser dependency is separate so local development and unit tests do not require a browser download.
+
+```bash
+npm --prefix tests/browser ci
+./tests/browser/node_modules/.bin/playwright-core install --only-shell chromium
 npm run build
+npm run test:browser
 ```
 
-### Release
+On a fresh Linux CI runner, provision the Chromium system libraries in the image or include `--with-deps` in the install command if the runner permits system package installation. Cache the browser by the operating system and `tests/browser/package-lock.json`. Each scenario starts with an isolated browser context. The test fixture intercepts API calls, blocks external traffic and checks for unexpected requests and page errors.
 
-Push a version tag:
+To reuse a build from another directory, skip the local build step and supply its absolute path.
+
+```bash
+SYNC_UI_DIST=/path/to/dist npm run test:browser
+```
+
+## Release
+
+The [release workflow](.github/workflows/release.yml) checks the build on pull requests. Pushing a version tag publishes `dist.zip` and `dist.zip.sha256` to GitHub Releases. For example, after verifying the intended commit and choosing an unused version, run the following commands.
 
 ```bash
 git tag v1.2.0
 git push origin v1.2.0
 ```
 
-GitHub Actions builds the project and publishes `dist.zip` and `dist.zip.sha256` as a release of that tag. Install with `yarn`, and commit `yarn.lock` when a dependency changes: the release is built from it.
+The archive contains a top-level `dist/` directory. Verify the download with `sha256sum -c dist.zip.sha256` before extracting it. Branch updates alone do not publish a release or change the UI served by an existing Sync deployment.
 
-### Check code style
+## Service definitions
 
-```bash
-npm run lint
-```
+The Sync services in `src/services/ant-design-pro/` are maintained by hand. The optional `npm run openapi` command uses starter schemas and can overwrite service files. Review its configuration and output in a separate checkout before using it.
 
-You can also use script to auto fix some lint error:
-
-```bash
-npm run lint:fix
-```
-
-### Test code
-
-```bash
-npm test
-```
-
-## More
-
-You can view full document on our [official website](https://pro.ant.design). And welcome any feedback in our [github](https://github.com/ant-design/ant-design-pro).
+See [verification and release notes](docs/verification.md) for integration checks and staging prerequisites.

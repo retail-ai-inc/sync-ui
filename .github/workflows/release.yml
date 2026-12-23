@@ -1,0 +1,63 @@
+name: Release
+
+# A pull request builds the package, to show that it still builds. A version tag
+# builds it and publishes it as a release, which is where sync downloads it from.
+on:
+  pull_request:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: yarn
+
+      - run: yarn install --frozen-lockfile
+
+      - run: yarn build
+
+      # The archive holds a top-level dist/, which is the layout sync unpacks.
+      - name: Package
+        run: |
+          test -s dist/index.html
+          zip -qr dist.zip dist
+          sha256sum dist.zip | tee dist.zip.sha256
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: |
+            dist.zip
+            dist.zip.sha256
+          if-no-files-found: error
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum -c dist.zip.sha256
+          gh release create "$TAG" dist.zip dist.zip.sha256 \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes

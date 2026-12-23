@@ -13,7 +13,7 @@ const AccessControl: React.FC<AccessControlProps> = ({
   children,
   fallback,
   noopOnDisabled = true,
-  disabledTip = 'Guest用户无权操作',
+  disabledTip = 'Guest users do not have permission for this action',
 }) => {
   const access = useAccess();
   const isAdmin = access.canAdmin;
@@ -25,7 +25,7 @@ const AccessControl: React.FC<AccessControlProps> = ({
   if (noopOnDisabled && React.isValidElement(children)) {
     return (
       <Tooltip title={disabledTip}>
-        {React.cloneElement(children, { disabled: true, ...children.props })}
+        {React.cloneElement(children, { ...children.props, disabled: true })}
       </Tooltip>
     );
   }

@@ -50,6 +50,11 @@ export default [
         name: 'replicationSettings',
         component: './Settings/ReplicationSettings',
       },
+      {
+        path: '/settings/notifications',
+        name: 'notificationSettings',
+        component: './Settings/NotificationSettings',
+      },
     ],
   },
   {

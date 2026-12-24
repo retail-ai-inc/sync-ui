@@ -93,6 +93,14 @@ const settings = {
   redisBufferMaxBytes: 0,
 };
 
+const notifications = {
+  rowCountMonitoring: true,
+  dailyReport: true,
+  dailyReportTime: '00:05',
+  slackWebhookUrl: '********',
+  slackChannel: '#sync',
+};
+
 let browser;
 let fixture;
 let page;
@@ -173,6 +181,8 @@ const defaults = () => {
     },
   };
   mocks['PUT /api/settings'] = (c) => data(c.body);
+  mocks['GET /api/settings/notifications'] = data(notifications);
+  mocks['PUT /api/settings/notifications'] = (c) => data(c.body);
   mocks['POST /api/login'] = { status: 'ok', accessToken: 'sample-token' };
   mocks['POST /api/login/google/callback'] = { status: 'ok', accessToken: 'google-token' };
   mocks['GET /api/currentUser'] = data({ name: 'Audit Admin', userId: 'u1', access: 'admin' });
@@ -422,6 +432,42 @@ test('saving replication settings makes one request and includes explicit false 
   });
 });
 
+test('notification settings keep a masked webhook and replace or remove it on request', async () => {
+  await go('/Sync');
+  await expectText(task.taskName);
+  await page.getByText('Audit Admin').first().hover();
+  await page.getByRole('menuitem', { name: 'Notification Settings' }).click();
+  const sent = async (count) => {
+    await button('Save').click();
+    await page.getByText('No unsaved changes.').waitFor();
+    assert.equal(requests('PUT /api/settings/notifications').length, count);
+    return last('PUT /api/settings/notifications').body;
+  };
+  const time = page.locator('#dailyReportTime');
+  await time.fill('09:30');
+  await time.press('Enter');
+  await page.locator('#dailyReport').click();
+  assert(await time.isDisabled());
+  assert.deepEqual(await sent(1), {
+    ...notifications,
+    dailyReport: false,
+    dailyReportTime: '09:30',
+  });
+
+  const webhook = page.locator('#slackWebhookUrl');
+  await webhook.fill('http://hooks.example.test/a');
+  await button('Save').click();
+  await expectText('Enter a URL that starts with https://');
+  assert.equal(requests('PUT /api/settings/notifications').length, 1);
+  await webhook.fill(' https://hooks.example.test/a ');
+  assert.equal((await sent(2)).slackWebhookUrl, 'https://hooks.example.test/a');
+
+  await page.locator('#dailyReport').click();
+  await webhook.fill('');
+  await expectText('Without a webhook, nothing is sent.');
+  assert.equal((await sent(3)).slackWebhookUrl, '');
+});
+
 test('Google settings preserve a masked secret and accept a local JSON upload', async () => {
   await go('/settings/auth');
   await expectText('testclient');
@@ -471,6 +517,10 @@ test('guests cannot change sync, backup or site settings', async () => {
   await go('/settings/replication');
   await expectText('Replication settings');
   assert(await button('Save').isDisabled());
+  await go('/settings/notifications');
+  await expectText('Daily summary');
+  assert(await button('Save').isDisabled());
+  assert(await page.locator('#dailyReportTime').isDisabled());
   await go('/settings/auth');
   await expectText('testclient');
   assert(await button('Save Settings').isDisabled());

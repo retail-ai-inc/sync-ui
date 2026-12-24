@@ -513,12 +513,17 @@ test('creating a MySQL backup uses its defaults and validates the destination', 
   await tab('Field Selection');
   await expectText('data.secret');
   await tab('Query Builder');
-  const operator = dialog.locator('.ant-select:visible').last();
-  await operator.click();
-  assert.deepEqual(
-    await page.locator('.ant-select-item-option-content:visible').allTextContents(),
-    ['=', 'dateRange'],
-  );
+  const operator = dialog.getByRole('combobox', { name: 'Operator', exact: true });
+  await operator.press('ArrowDown');
+  const dropdown = page
+    .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
+    .filter({ hasText: 'dateRange' });
+  await dropdown.waitFor();
+  // The opening animation briefly scales the list to zero, so read it without a visibility filter.
+  assert.deepEqual(await dropdown.locator('.ant-select-item-option-content').allTextContents(), [
+    '=',
+    'dateRange',
+  ]);
   await page.keyboard.press('Escape');
   await page.getByPlaceholder('Field Name', { exact: true }).fill('sku');
   await page.getByPlaceholder('Value', { exact: true }).fill('0003');

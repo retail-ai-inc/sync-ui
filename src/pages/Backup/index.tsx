@@ -1,54 +1,58 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import {
   Button,
-  Table,
-  Space,
-  Modal,
-  Input,
-  message,
-  Tooltip,
-  Empty,
-  Popover,
-  Checkbox,
   Dropdown,
+  Empty,
+  Input,
+  Modal,
+  Space,
+  Switch,
+  Table,
+  Tooltip,
+  message,
 } from 'antd';
-import type { InputRef } from 'antd';
 import {
-  PlusOutlined,
-  EditOutlined,
   DeleteOutlined,
-  PlayCircleOutlined,
-  PauseCircleOutlined,
-  HistoryOutlined,
-  SearchOutlined,
-  ReloadOutlined,
-  SettingOutlined,
-  SyncOutlined,
-  CloudUploadOutlined,
+  EditOutlined,
+  FolderOpenOutlined,
   MoreOutlined,
+  PlayCircleOutlined,
+  PlusOutlined,
+  ReloadOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 import { useAccess, useIntl } from '@umijs/max';
 import dayjs from 'dayjs';
 import type { ColumnsType } from 'antd/es/table';
 import {
   Chip,
+  CountFilter,
   Endpoint,
   EngineTag,
   PageHeader,
-  StatRow,
+  Panel,
+  RecordName,
   StatusBadge,
   Timestamp,
 } from '@/components/ui';
-import { brand, mono, shadow } from '@/theme';
+import { brand } from '@/theme';
 import {
   changeBackupStatus,
   deleteBackup,
   fetchBackupList,
 } from '@/services/ant-design-pro/backup';
 import { toJob, filterJobs, type BackupJob, type JobStatus } from './jobs';
+import { describeSchedule } from './schedule';
 import { useBackupRuns } from './useBackupRuns';
 import BackupForm from './BackupForm';
-import './index.less';
+
+type View = 'all' | 'enabled' | 'paused' | 'failed';
+
+const inView = (job: BackupJob, view: View) =>
+  view === 'all' ||
+  (view === 'enabled' && job.status === 'enabled') ||
+  (view === 'paused' && (job.status === 'paused' || job.status === 'disabled')) ||
+  (view === 'failed' && job.lastExecution?.status === 'failed');
 
 const JobList: React.FC = () => {
   const intl = useIntl();
@@ -57,18 +61,12 @@ const JobList: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [editor, setEditor] = useState<{ job?: BackupJob }>();
   const [searchText, setSearchText] = useState('');
-  const filteredJobs = useMemo(() => filterJobs(jobs, searchText), [jobs, searchText]);
-  const [visibleColumns, setVisibleColumns] = useState([
-    'name',
-    'status',
-    'jobStatus',
-    'description',
-    'frequency',
-    'destination',
-    'lastRun',
-    'action',
-  ]);
-  const searchInputRef = useRef<InputRef>(null);
+  const [view, setView] = useState<View>('all');
+  const filteredJobs = useMemo(
+    () => filterJobs(jobs, searchText).filter((job) => inView(job, view)),
+    [jobs, searchText, view],
+  );
+  const count = (name: View) => jobs.filter((job) => inView(job, name)).length;
   const listRequest = useRef<AbortController>();
   const fetchJobs = useCallback(
     async (refresh = false) => {
@@ -126,9 +124,8 @@ const JobList: React.FC = () => {
     }
   };
 
-  const viewJobHistory = (jobId: string) => {
-    const job = jobs.find((j) => j.id === jobId);
-    if (!job || !job.destination.gcsPath) {
+  const openFiles = (job: BackupJob) => {
+    if (!job.destination.gcsPath) {
       message.error(intl.formatMessage({ id: 'pages.backup.messages.noGcsPath' }));
       return;
     }
@@ -145,34 +142,6 @@ const JobList: React.FC = () => {
       '_blank',
       'noopener,noreferrer',
     );
-  };
-  /** A cron expression as a sentence, falling back to the expression itself. */
-  const scheduleText = (schedule: string) => {
-    if (schedule === '0 2 * * *') {
-      return intl.formatMessage({ id: 'pages.backup.scheduleTimes.daily' }, { time: '02:00' });
-    }
-    if (schedule === '0 0 * * 0') {
-      return intl.formatMessage({ id: 'pages.backup.scheduleTimes.weekly' }, { time: '00:00' });
-    }
-    if (schedule === '0 1 1 * *') {
-      return intl.formatMessage({ id: 'pages.backup.scheduleTimes.monthly' }, { time: '01:00' });
-    }
-    const daily = schedule.match(/^(\d{1,2}) (\d{1,2}) \* \* \*$/);
-    if (daily) {
-      return `Daily at ${daily[2].padStart(2, '0')}:${daily[1].padStart(2, '0')}`;
-    }
-    const weekly = schedule.match(/^(\d{1,2}) (\d{1,2}) \* \* ([0-6])$/);
-    if (weekly) {
-      const day = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][
-        Number(weekly[3])
-      ];
-      return `Weekly on ${day} at ${weekly[2].padStart(2, '0')}:${weekly[1].padStart(2, '0')}`;
-    }
-    const monthly = schedule.match(/^(\d{1,2}) (\d{1,2}) (\d{1,2}) \* \*$/);
-    if (monthly) {
-      return `Monthly on day ${monthly[3]} at ${monthly[2].padStart(2, '0')}:${monthly[1].padStart(2, '0')}`;
-    }
-    return schedule;
   };
   /** What a run of this job actually did, as a word plus a colour. */
   const executionStatus = (record: BackupJob) => {
@@ -197,274 +166,189 @@ const JobList: React.FC = () => {
     }
     return { status: '', label: intl.formatMessage({ id: 'pages.backup.status.notRun' }) };
   };
+  const confirm = (
+    title: string,
+    record: BackupJob,
+    content: string,
+    okText: string,
+    onOk: () => Promise<unknown>,
+    danger = false,
+  ) =>
+    Modal.confirm({
+      title,
+      content: (
+        <span style={{ color: brand.muted }}>
+          <strong style={{ color: brand.ink }}>{record.name}</strong>: {content}
+        </span>
+      ),
+      okText,
+      okButtonProps: { danger },
+      cancelText: 'Cancel',
+      onOk,
+    });
+
   const columns: ColumnsType<BackupJob> = [
     {
-      title: intl.formatMessage({ id: 'pages.backup.jobList.name' }),
-      dataIndex: 'name',
+      title: 'Workflow',
       key: 'name',
-      width: 215,
-      render: (text: string, record) => (
-        <div style={{ minWidth: 0 }}>
-          <div
-            style={{
-              fontWeight: 570,
-              color: brand.ink,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {text}
-          </div>
-          <div
-            style={{
-              marginTop: 3,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6,
-              fontSize: 12,
-              color: brand.faint,
-            }}
-          >
-            <EngineTag engine={record.sourceType || 'mongodb'} />
-            <span>{record.database?.database || '—'}</span>
-          </div>
-        </div>
+      width: 250,
+      render: (_, record) => (
+        <RecordName
+          name={record.name}
+          detail={
+            <Space size={6}>
+              <EngineTag engine={record.sourceType || 'mongodb'} />
+              {record.database?.database || '—'}
+            </Space>
+          }
+          onOpen={canAdmin ? () => setEditor({ job: record }) : undefined}
+        />
       ),
     },
     {
-      title: <span style={{ whiteSpace: 'nowrap' }}>Last result</span>,
-      dataIndex: 'lastExecution',
-      key: 'status',
-      width: 140,
-      render: (_: any, record: BackupJob) => {
-        const outcome = executionStatus(record);
-        const badge = (
-          <StatusBadge
-            status={outcome.status}
-            label={outcome.label}
-            pulse={outcome.status === 'running'}
-          />
-        );
-        return !runningTasks.has(record.id) && record.lastExecution?.message ? (
-          <Tooltip title={record.lastExecution.message}>{badge}</Tooltip>
-        ) : (
-          badge
-        );
-      },
-    },
-    {
-      title: intl.formatMessage({ id: 'pages.backup.jobList.status' }),
-      dataIndex: 'status',
-      key: 'jobStatus',
-      width: 120,
-      render: (status: JobStatus) => {
-        if (status === 'enabled') {
-          return (
-            <StatusBadge
-              status="enabled"
-              label={intl.formatMessage({ id: 'pages.backup.status.enabled' })}
-            />
-          );
-        }
-        if (status === 'paused' || status === 'disabled') {
-          return (
-            <StatusBadge
-              status="paused"
-              label={intl.formatMessage({ id: 'pages.backup.status.paused' })}
-            />
-          );
-        }
-        if (status === 'error') {
-          return (
-            <StatusBadge
-              status="error"
-              label={intl.formatMessage({ id: 'pages.backup.status.error' })}
-            />
-          );
-        }
-        return <StatusBadge status={status} label={status || '—'} />;
-      },
-    },
-    {
-      title: intl.formatMessage({ id: 'pages.backup.jobList.description' }),
-      key: 'description',
-      width: 215,
+      title: 'Data',
+      key: 'data',
+      width: 230,
+      ellipsis: true,
       render: (_, record) => {
         const tables = record.database?.tables || [];
         const scope =
           record.tableSelectionMode === 'regex'
-            ? `Pattern ${record.regexPattern || '—'}`
-            : tables.length === 0
-              ? 'Whole database'
-              : tables.join(', ');
+            ? `Matching ${record.regexPattern || '—'}`
+            : tables.length > 2
+              ? `${tables.length} tables`
+              : tables.join(', ') || 'Whole database';
         return (
-          <div style={{ minWidth: 0 }}>
-            <Tooltip title={scope}>
-              <div
-                style={{
-                  fontSize: 13,
-                  color: brand.body,
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {scope}
-              </div>
+          <>
+            <Tooltip title={tables.join(', ')}>
+              <div className="cell-text">{scope}</div>
             </Tooltip>
-            <div style={{ marginTop: 3, display: 'flex', gap: 6 }}>
-              <Chip>{(record.fileType || '').toUpperCase()}</Chip>
-              {record.backupType ? <Chip>{record.backupType}</Chip> : null}
-              {record.compressionType && record.compressionType !== 'none' ? (
-                <Chip>{record.compressionType}</Chip>
-              ) : null}
+            <Space size={4}>
+              <Chip>{record.fileType}</Chip>
+              <Chip>{record.backupType}</Chip>
+            </Space>
+          </>
+        );
+      },
+    },
+    {
+      title: 'Schedule',
+      dataIndex: 'schedule',
+      key: 'schedule',
+      width: 210,
+      render: (schedule: string, record) => {
+        const enabled = record.status === 'enabled';
+        const paused = record.status === 'paused' || record.status === 'disabled';
+        return (
+          <div className="schedule-cell">
+            <Tooltip title={enabled ? 'Pause schedule' : 'Resume schedule'}>
+              <Switch
+                size="small"
+                aria-label={`Schedule for ${record.name}`}
+                checked={enabled}
+                disabled={!canAdmin}
+                onChange={() => {
+                  if (!enabled) return toggleJobStatus(record.id, record.status);
+                  confirm(
+                    'Pause this schedule?',
+                    record,
+                    'no backup will run until it is resumed.',
+                    'Pause',
+                    () => toggleJobStatus(record.id, record.status),
+                  );
+                }}
+              />
+            </Tooltip>
+            <div>
+              <Tooltip title={schedule}>
+                <div className="cell-text" style={enabled ? undefined : { color: brand.faint }}>
+                  {describeSchedule(schedule) || 'Not scheduled'}
+                </div>
+              </Tooltip>
+              {!enabled && (
+                <small style={{ color: paused ? brand.warning : brand.danger }}>
+                  {paused ? 'Paused' : 'Schedule error'}
+                </small>
+              )}
             </div>
           </div>
         );
       },
     },
     {
-      title: intl.formatMessage({ id: 'pages.backup.jobList.frequency' }),
-      dataIndex: 'schedule',
-      key: 'frequency',
-      width: 150,
-      render: (schedule: string) => (
-        <div style={{ minWidth: 0 }}>
-          <div style={{ fontSize: 13, color: brand.body }}>{scheduleText(schedule)}</div>
-          <div style={{ marginTop: 2, fontFamily: mono, fontSize: 11.5, color: brand.faint }}>
-            {schedule}
-          </div>
-        </div>
-      ),
-    },
-    {
-      title: intl.formatMessage({ id: 'pages.backup.jobList.destination' }),
+      title: 'Destination',
       dataIndex: ['destination', 'gcsPath'],
       key: 'destination',
-      width: 210,
       ellipsis: true,
       render: (path: string) => <Endpoint value={path} />,
     },
     {
-      title: intl.formatMessage({ id: 'pages.backup.jobList.lastRun' }),
-      dataIndex: ['lastExecution', 'time'],
+      title: 'Last run',
       key: 'lastRun',
-      width: 155,
-      render: (time: string) => {
+      width: 190,
+      render: (_, record) => {
+        const outcome = executionStatus(record);
+        const time = record.lastExecution?.time;
         const parsed = time ? dayjs(time) : null;
         return (
-          <Timestamp value={parsed?.isValid() ? parsed.format('YYYY-MM-DD HH:mm:ss') : time} />
-        );
-      },
-    },
-    {
-      title: intl.formatMessage({ id: 'pages.backup.jobList.nextRun' }),
-      dataIndex: 'nextExecution',
-      key: 'nextRun',
-      width: 155,
-      render: (time: string) => {
-        const parsed = time ? dayjs(time) : null;
-        return (
-          <Timestamp
-            value={parsed?.isValid() ? parsed.format('YYYY-MM-DD HH:mm:ss') : time}
-            empty="Not scheduled"
-          />
+          <>
+            <Tooltip title={runningTasks.has(record.id) ? '' : record.lastExecution?.message}>
+              <span>
+                <StatusBadge
+                  status={outcome.status}
+                  label={outcome.label}
+                  pulse={outcome.status === 'running'}
+                />
+              </span>
+            </Tooltip>
+            {time && (
+              <div style={{ marginTop: 4 }}>
+                <Timestamp
+                  value={parsed?.isValid() ? parsed.format('YYYY-MM-DD HH:mm:ss') : time}
+                />
+              </div>
+            )}
+          </>
         );
       },
     },
     {
       title: '',
       key: 'action',
-      width: 132,
+      width: 116,
       fixed: 'right' as const,
       render: (_, record) => {
         const running = runningTasks.has(record.id) || record.lastExecution?.status === 'running';
+        const paused = record.status === 'paused' || record.status === 'disabled';
         return (
           <Space size={2}>
-            {record.status === 'enabled' ? (
-              <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.pause' })}>
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label="Pause workflow"
-                  disabled={!canAdmin}
-                  icon={<PauseCircleOutlined />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    Modal.confirm({
-                      title: intl.formatMessage({ id: 'pages.backup.confirm.pauseTitle' }),
-                      content: intl.formatMessage({ id: 'pages.backup.confirm.pauseContent' }),
-                      okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
-                      cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
-                      onOk: () => toggleJobStatus(record.id, record.status),
-                    });
-                  }}
-                />
-              </Tooltip>
-            ) : (
-              <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.enable' })}>
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label="Resume workflow"
-                  disabled={!canAdmin}
-                  icon={<PlayCircleOutlined />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    Modal.confirm({
-                      title: intl.formatMessage({ id: 'pages.backup.confirm.enableTitle' }),
-                      content: intl.formatMessage({ id: 'pages.backup.confirm.enableContent' }),
-                      okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
-                      cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
-                      onOk: () => toggleJobStatus(record.id, record.status),
-                    });
-                  }}
-                />
-              </Tooltip>
-            )}
-            {running ? (
-              <Tooltip title={intl.formatMessage({ id: 'pages.backup.status.running' })}>
-                <Button
-                  type="text"
-                  size="small"
-                  disabled
-                  icon={<SyncOutlined spin />}
-                  style={{ color: brand.primary }}
-                />
-              </Tooltip>
-            ) : (
-              <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.runNow' })}>
-                <Button
-                  type="text"
-                  size="small"
-                  aria-label="Run workflow"
-                  disabled={!canAdmin || record.status === 'paused' || record.status === 'disabled'}
-                  icon={<CloudUploadOutlined />}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    Modal.confirm({
-                      title: intl.formatMessage({ id: 'pages.backup.confirm.runNowTitle' }),
-                      content: intl.formatMessage({ id: 'pages.backup.confirm.runNowContent' }),
-                      okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
-                      cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
-                      onOk: () => runJobNow(record.id),
-                    });
-                  }}
-                />
-              </Tooltip>
-            )}
-            <Tooltip title={intl.formatMessage({ id: 'pages.backup.tooltip.edit' })}>
+            <Tooltip title={paused ? 'Resume the schedule to run it' : 'Run now'}>
+              <Button
+                type="text"
+                size="small"
+                aria-label="Run workflow"
+                loading={running}
+                disabled={!canAdmin || paused || running}
+                icon={<PlayCircleOutlined />}
+                onClick={() =>
+                  confirm(
+                    'Run this backup now?',
+                    record,
+                    'the export starts immediately.',
+                    'Run now',
+                    () => runJobNow(record.id),
+                  )
+                }
+              />
+            </Tooltip>
+            <Tooltip title="Edit">
               <Button
                 type="text"
                 size="small"
                 aria-label="Edit workflow"
                 disabled={!canAdmin}
                 icon={<EditOutlined />}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setEditor({ job: record });
-                }}
+                onClick={() => setEditor({ job: record })}
               />
             </Tooltip>
             <Dropdown
@@ -472,10 +356,10 @@ const JobList: React.FC = () => {
               menu={{
                 items: [
                   {
-                    key: 'history',
-                    icon: <HistoryOutlined />,
-                    label: intl.formatMessage({ id: 'pages.backup.tooltip.openGcs' }),
-                    onClick: () => viewJobHistory(record.id),
+                    key: 'files',
+                    icon: <FolderOpenOutlined />,
+                    label: 'Open backup files',
+                    onClick: () => openFiles(record),
                   },
                   { type: 'divider' },
                   {
@@ -483,15 +367,16 @@ const JobList: React.FC = () => {
                     disabled: !canAdmin,
                     danger: true,
                     icon: <DeleteOutlined />,
-                    label: intl.formatMessage({ id: 'pages.backup.tooltip.delete' }),
+                    label: 'Delete workflow',
                     onClick: () =>
-                      Modal.confirm({
-                        title: intl.formatMessage({ id: 'pages.backup.confirm.deleteTitle' }),
-                        content: intl.formatMessage({ id: 'pages.backup.confirm.deleteContent' }),
-                        okText: intl.formatMessage({ id: 'pages.backup.confirm.ok' }),
-                        cancelText: intl.formatMessage({ id: 'pages.backup.confirm.cancel' }),
-                        onOk: () => handleDeleteJob(record.id),
-                      }),
+                      confirm(
+                        'Delete this workflow?',
+                        record,
+                        intl.formatMessage({ id: 'pages.backup.confirm.deleteContent' }),
+                        'Delete',
+                        () => handleDeleteJob(record.id),
+                        true,
+                      ),
                   },
                 ],
               }}
@@ -508,62 +393,13 @@ const JobList: React.FC = () => {
       },
     },
   ];
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      if (searchInputRef.current) {
-        searchInputRef.current.blur();
-      }
-    }
-  };
-  const handleColumnVisibilityChange = (checkedValues: string[]) => {
-    setVisibleColumns(checkedValues);
-  };
-  const getVisibleColumns = () => {
-    return columns.filter((col) => {
-      const key = col.key as string;
-      return visibleColumns.includes(key);
-    });
-  };
-  const ColumnSelectionContent = () => (
-    <div className="column-selection-content">
-      <Checkbox.Group value={visibleColumns} onChange={handleColumnVisibilityChange}>
-        <div className="column-selection-list">
-          {columns.map((column) => {
-            const key = column.key as string;
-            if (!key) return null;
-            return (
-              <div key={key} className="column-selection-item">
-                <Checkbox value={key}>
-                  {key === 'action' ? 'Actions' : (column.title as React.ReactNode)}
-                </Checkbox>
-              </div>
-            );
-          })}
-        </div>
-      </Checkbox.Group>
-    </div>
-  );
+
   return (
-    <div className="job-list-container" style={{ padding: '20px 24px 32px' }}>
+    <div className="page job-list-container">
       <PageHeader
         title={intl.formatMessage({ id: 'pages.backup.jobList.title' })}
-        description="Scheduled exports of source data to object storage, with the result of the last run of each."
         actions={
-          <>
-            <Button icon={<ReloadOutlined />} onClick={() => fetchJobs(true)} loading={loading}>
-              {intl.formatMessage({ id: 'pages.backup.jobList.refresh' })}
-            </Button>
-            <Popover
-              content={<ColumnSelectionContent />}
-              title={intl.formatMessage({ id: 'pages.backup.jobList.columns' })}
-              trigger="click"
-              placement="bottomRight"
-              classNames={{ root: 'column-selection-popover' }}
-            >
-              <Button icon={<SettingOutlined />}>
-                {intl.formatMessage({ id: 'pages.backup.jobList.columns' })}
-              </Button>
-            </Popover>
+          <Tooltip title={canAdmin ? undefined : 'A guest account cannot change workflows'}>
             <Button
               type="primary"
               icon={<PlusOutlined />}
@@ -572,72 +408,50 @@ const JobList: React.FC = () => {
             >
               {intl.formatMessage({ id: 'pages.backup.jobList.createButton' })}
             </Button>
-          </>
+          </Tooltip>
         }
       />
-      <StatRow
-        items={[
-          { label: 'Workflows', value: jobs.length },
-          {
-            label: 'Enabled',
-            value: jobs.filter((job) => job.status === 'enabled').length,
-            tone: 'success',
-          },
-          {
-            label: 'Last run failed',
-            value: jobs.filter((job) => job.lastExecution?.status === 'failed').length,
-            tone: jobs.some((job) => job.lastExecution?.status === 'failed') ? 'danger' : 'neutral',
-          },
-          {
-            label: 'Never run',
-            value: jobs.filter((job) => !job.lastExecution?.status).length,
-          },
-        ]}
-      />
-      <div
-        style={{
-          background: brand.surface,
-          border: `1px solid ${brand.line}`,
-          borderRadius: 12,
-          boxShadow: shadow.card,
-          overflow: 'hidden',
-        }}
+      <Panel
+        toolbar={
+          <>
+            <CountFilter<View>
+              value={view}
+              onChange={setView}
+              items={[
+                { value: 'all', label: 'All', count: count('all') },
+                { value: 'enabled', label: 'Enabled', count: count('enabled') },
+                { value: 'paused', label: 'Paused', count: count('paused') },
+                { value: 'failed', label: 'Last run failed', count: count('failed'), danger: true },
+              ]}
+            />
+            <Space>
+              <Input
+                allowClear
+                placeholder="Search name, table or path"
+                value={searchText}
+                onChange={(event) => setSearchText(event.target.value)}
+                prefix={<SearchOutlined style={{ color: brand.faint }} />}
+                style={{ width: 260 }}
+              />
+              <Tooltip title="Refresh">
+                <Button
+                  aria-label="Refresh"
+                  icon={<ReloadOutlined />}
+                  onClick={() => fetchJobs(true)}
+                  loading={loading}
+                />
+              </Tooltip>
+            </Space>
+          </>
+        }
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            padding: '12px 16px',
-            borderBottom: `1px solid ${brand.lineSoft}`,
-          }}
-        >
-          <span style={{ fontSize: 13, color: brand.muted }}>
-            {filteredJobs.length === jobs.length
-              ? `${jobs.length} workflow${jobs.length === 1 ? '' : 's'}`
-              : `${filteredJobs.length} of ${jobs.length} workflows`}
-          </span>
-          <Input
-            ref={searchInputRef}
-            allowClear
-            placeholder={intl.formatMessage({ id: 'pages.backup.jobList.search.placeholder' })}
-            value={searchText}
-            onChange={(event) => setSearchText(event.target.value)}
-            onKeyDown={handleKeyDown}
-            prefix={<SearchOutlined style={{ color: brand.faint }} />}
-            style={{ width: 300 }}
-          />
-        </div>
         <Table
-          columns={getVisibleColumns()}
+          columns={columns}
           dataSource={filteredJobs}
           rowKey="id"
           loading={loading}
           pagination={filteredJobs.length > 10 ? { pageSize: 10, showSizeChanger: false } : false}
-          scroll={{ x: 1420 }}
-          sticky
-          className="backup-table"
+          scroll={{ x: 1180 }}
           locale={{
             emptyText: (
               <Empty
@@ -645,14 +459,14 @@ const JobList: React.FC = () => {
                 description={
                   jobs.length === 0
                     ? 'No backup workflow has been created yet'
-                    : 'No workflow matches this search'
+                    : 'No workflow matches this filter'
                 }
                 style={{ padding: '36px 0' }}
               />
             ),
           }}
         />
-      </div>
+      </Panel>
       {canAdmin && editor && (
         <BackupForm
           job={editor.job}
@@ -666,11 +480,5 @@ const JobList: React.FC = () => {
     </div>
   );
 };
-const BackupPage: React.FC = () => {
-  return (
-    <div className="backup-container">
-      <JobList />
-    </div>
-  );
-};
-export default BackupPage;
+
+export default JobList;

@@ -1,56 +1,72 @@
 import React from 'react';
-import { Col, Input, Row, Switch, Typography } from 'antd';
-import { useIntl } from '@umijs/max';
+import { Alert, Input, Switch } from 'antd';
 import type { AdvancedSettings } from '@/services/ant-design-pro/syncTypes';
+import { mysqlToMongoDB } from './engines';
 
 interface Props {
+  taskType: string;
   values: AdvancedSettings;
   onChange: (value: AdvancedSettings) => void;
 }
 
-const toggles = ['syncIndexes', 'ignoreDeleteOps', 'uploadToGcs'] as const;
+// The settings each replicator reads. The others ignore all of them.
+const supported: Record<string, string[]> = {
+  mongodb: ['syncIndexes', 'ignoreDeleteOps'],
+  [mysqlToMongoDB]: ['ignoreDeleteOps'],
+};
 
-export default function TableSettings({ values, onChange }: Props) {
-  const intl = useIntl();
-  const t = (key: string) => intl.formatMessage({ id: 'pages.sync.' + key });
+const toggles = [
+  { key: 'syncIndexes', label: 'Copy indexes', help: 'Create the source indexes on the target.' },
+  {
+    key: 'ignoreDeleteOps',
+    label: 'Ignore deletes',
+    help: 'Keep rows on the target after they are deleted on the source.',
+  },
+  {
+    key: 'uploadToGcs',
+    label: 'Upload changes to Cloud Storage',
+    help: 'Also write the change stream to a bucket.',
+  },
+] as const;
+
+export default function TableSettings({ taskType, values, onChange }: Props) {
+  const available = supported[taskType] || [];
   return (
-    <>
-      <Typography.Title level={5}>{t('advancedSettings')}</Typography.Title>
-      <div
-        style={{ border: '1px solid #f0f0f0', borderRadius: 4, padding: 16, background: '#fafafa' }}
-      >
-        {toggles.map((key) => (
-          <Row key={key} align="middle" style={{ marginBottom: 16 }}>
-            <Col span={18}>
-              <Typography.Text strong>{t(key)}</Typography.Text>
-              <div>
-                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
-                  {t(key + 'Desc')}
-                </Typography.Text>
-              </div>
-            </Col>
-            <Col span={6} style={{ textAlign: 'right' }}>
-              <Switch
-                aria-label={t(key)}
-                checked={values[key]}
-                onChange={(checked) => onChange({ ...values, [key]: checked })}
-              />
-            </Col>
-          </Row>
-        ))}
-        {values.uploadToGcs && (
-          <label>
-            <Typography.Text strong>{t('gcsAddress')}</Typography.Text>
-            <Input
-              style={{ marginTop: 8 }}
-              placeholder={t('gcsAddressPlaceholder')}
-              value={values.gcsAddress}
-              onChange={(event) => onChange({ ...values, gcsAddress: event.target.value })}
-              autoComplete="off"
+    <div className="option-list">
+      {!available.length && (
+        <Alert
+          type="info"
+          showIcon
+          message="Rows deleted on the source are also deleted on the target."
+          description="“Ignore deletes” is available only when the target is MongoDB."
+        />
+      )}
+      {/* Offer a setting that has no effect only when it is on, so that it can be turned off. */}
+      {toggles
+        .filter(({ key }) => values[key] || available.includes(key))
+        .map(({ key, label, help }) => (
+          <label key={key}>
+            <span>
+              <strong>{label}</strong>
+              <small>{help}</small>
+            </span>
+            <Switch
+              size="small"
+              aria-label={label}
+              checked={values[key]}
+              onChange={(checked) => onChange({ ...values, [key]: checked })}
             />
           </label>
-        )}
-      </div>
-    </>
+        ))}
+      {values.uploadToGcs && (
+        <Input
+          aria-label="Cloud Storage path"
+          placeholder="gs://bucket/path"
+          value={values.gcsAddress}
+          onChange={(event) => onChange({ ...values, gcsAddress: event.target.value })}
+          autoComplete="off"
+        />
+      )}
+    </div>
   );
 }

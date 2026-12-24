@@ -1,5 +1,5 @@
 import React from 'react';
-import { Space, Tooltip, Typography } from 'antd';
+import { Segmented, Space, Tooltip, Typography } from 'antd';
 import { ArrowRightOutlined } from '@ant-design/icons';
 import { brand, mono, shadow } from '@/theme';
 
@@ -8,8 +8,8 @@ import { brand, mono, shadow } from '@/theme';
  *
  * Each page used to invent its own header, its own status colours and its own
  * way of showing a host, so no two looked alike. These are the shared answers:
- * a page header, a figure tile, a status pill, an engine chip and a source ->
- * target pair.
+ * a page header, a panel with its filters, a status pill, an engine chip and a
+ * source -> target pair.
  */
 
 const { Text } = Typography;
@@ -23,7 +23,7 @@ export const PageHeader: React.FC<{
   <div
     style={{
       display: 'flex',
-      alignItems: 'flex-start',
+      alignItems: 'center',
       justifyContent: 'space-between',
       gap: 16,
       flexWrap: 'wrap',
@@ -46,7 +46,7 @@ export const PageHeader: React.FC<{
         {meta}
       </div>
       {description ? (
-        <div style={{ marginTop: 5, fontSize: 13, color: brand.muted, maxWidth: 760 }}>
+        <div style={{ marginTop: 4, fontSize: 13, color: brand.muted, maxWidth: 760 }}>
           {description}
         </div>
       ) : null}
@@ -55,130 +55,64 @@ export const PageHeader: React.FC<{
   </div>
 );
 
-export const StatTile: React.FC<{
-  label: React.ReactNode;
-  value: React.ReactNode;
-  tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'primary';
-  hint?: React.ReactNode;
-  icon?: React.ReactNode;
-}> = ({ label, value, tone = 'neutral', hint, icon }) => {
-  const colour = {
-    neutral: brand.ink,
-    primary: brand.primary,
-    success: brand.success,
-    warning: brand.warning,
-    danger: brand.danger,
-  }[tone];
+/** A page's main surface: a toolbar, and the table it acts on. */
+export const Panel: React.FC<{ toolbar?: React.ReactNode; children: React.ReactNode }> = ({
+  toolbar,
+  children,
+}) => (
+  <section className="panel">
+    {toolbar ? <div className="panel-toolbar">{toolbar}</div> : null}
+    {children}
+  </section>
+);
 
-  return (
-    <div
-      style={{
-        flex: '1 1 160px',
-        minWidth: 150,
-        padding: '14px 16px',
-        background: brand.surface,
-        border: `1px solid ${brand.line}`,
-        borderRadius: 12,
-        boxShadow: shadow.card,
-      }}
-    >
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 6,
-          fontSize: 12,
-          fontWeight: 600,
-          letterSpacing: '0.04em',
-          textTransform: 'uppercase',
-          color: brand.faint,
-        }}
-      >
-        {icon}
-        {label}
-      </div>
-      <div
-        style={{
-          marginTop: 6,
-          fontSize: 24,
-          fontWeight: 650,
-          lineHeight: 1.15,
-          letterSpacing: '-0.02em',
-          color: colour,
-        }}
-      >
-        {value}
-      </div>
-      {hint ? <div style={{ marginTop: 2, fontSize: 12, color: brand.muted }}>{hint}</div> : null}
-    </div>
-  );
-};
+/** Filters with their counts, so a page needs no separate row of figures. */
+export const CountFilter = <T extends string>({
+  value,
+  onChange,
+  items,
+}: {
+  value: T;
+  onChange: (value: T) => void;
+  items: { value: T; label: string; count: number; danger?: boolean }[];
+}) => (
+  <Segmented<T>
+    value={value}
+    onChange={onChange}
+    options={items.map((item) => ({
+      value: item.value,
+      label: (
+        <span>
+          {item.label}{' '}
+          <span
+            style={{
+              color: item.danger && item.count ? brand.danger : brand.faint,
+              fontWeight: 600,
+            }}
+          >
+            {item.count}
+          </span>
+        </span>
+      ),
+    }))}
+  />
+);
 
-/** The page's headline figures as one banded card, not a row of loose boxes. */
-export const StatRow: React.FC<{
-  items: {
-    label: React.ReactNode;
-    value: React.ReactNode;
-    tone?: 'neutral' | 'success' | 'warning' | 'danger' | 'primary';
-    hint?: React.ReactNode;
-  }[];
-}> = ({ items }) => (
-  <div
-    style={{
-      display: 'flex',
-      flexWrap: 'wrap',
-      background: brand.surface,
-      border: `1px solid ${brand.line}`,
-      borderRadius: 12,
-      boxShadow: shadow.card,
-      marginBottom: 16,
-      overflow: 'hidden',
-    }}
-  >
-    {items.map((item, index) => (
-      <div
-        key={index}
-        style={{
-          flex: '1 1 150px',
-          minWidth: 130,
-          padding: '13px 18px',
-          borderLeft: index === 0 ? undefined : `1px solid ${brand.lineSoft}`,
-        }}
-      >
-        <div
-          style={{
-            fontSize: 11.5,
-            fontWeight: 600,
-            letterSpacing: '0.05em',
-            textTransform: 'uppercase',
-            color: brand.faint,
-          }}
-        >
-          {item.label}
-        </div>
-        <div
-          style={{
-            marginTop: 3,
-            fontSize: 22,
-            fontWeight: 650,
-            lineHeight: 1.2,
-            letterSpacing: '-0.02em',
-            color: {
-              neutral: brand.ink,
-              primary: brand.primary,
-              success: brand.success,
-              warning: brand.warning,
-              danger: brand.danger,
-            }[item.tone || 'neutral'],
-          }}
-        >
-          {item.value}
-        </div>
-        {item.hint ? (
-          <div style={{ marginTop: 1, fontSize: 12, color: brand.muted }}>{item.hint}</div>
-        ) : null}
-      </div>
-    ))}
+/** The name of a record. It opens the editor for people who may use it. */
+export const RecordName: React.FC<{
+  name: string;
+  detail: React.ReactNode;
+  onOpen?: () => void;
+}> = ({ name, detail, onOpen }) => (
+  <div className="record-name">
+    {onOpen ? (
+      <button type="button" title={name} onClick={onOpen}>
+        {name}
+      </button>
+    ) : (
+      <strong title={name}>{name}</strong>
+    )}
+    <div>{detail}</div>
   </div>
 );
 
@@ -250,6 +184,7 @@ const engines: Record<string, { label: string; fg: string; bg: string }> = {
   mariadb: { label: 'MariaDB', fg: '#9a3412', bg: '#fff7ed' },
   postgresql: { label: 'PostgreSQL', fg: '#1d4ed8', bg: '#eff6ff' },
   postgres: { label: 'PostgreSQL', fg: '#1d4ed8', bg: '#eff6ff' },
+  'mysql-mongodb': { label: 'MySQL → MongoDB', fg: '#6d28d9', bg: '#f5f3ff' },
   redis: { label: 'Redis', fg: '#b91c1c', bg: '#fef2f2' },
 };
 
@@ -304,7 +239,9 @@ export const Endpoint: React.FC<{ value?: string; sub?: string }> = ({ value, su
   if (!value) return <Text type="secondary">—</Text>;
   return (
     <Tooltip title={sub ? `${value} · ${sub}` : value}>
-      <span style={{ display: 'inline-flex', flexDirection: 'column', minWidth: 0 }}>
+      <span
+        style={{ display: 'inline-flex', flexDirection: 'column', minWidth: 0, maxWidth: '100%' }}
+      >
         <span
           style={{
             fontFamily: mono,

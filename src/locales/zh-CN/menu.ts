@@ -50,5 +50,6 @@ export default {
   'menu.Data Sync Tasks': 'Data Sync Tasks',
   'menu.account.authSettings': 'Authentication Settings',
   'menu.account.replicationSettings': 'Replication Settings',
+  'menu.account.notificationSettings': 'Notification Settings',
   'menu.backup': '数据备份',
 };

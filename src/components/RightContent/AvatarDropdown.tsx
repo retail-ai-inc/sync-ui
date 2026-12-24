@@ -7,6 +7,7 @@ import {
   TeamOutlined,
   SafetyOutlined,
   ControlOutlined,
+  BellOutlined,
 } from '@ant-design/icons';
 import { history, useModel, useIntl } from '@umijs/max';
 import { Spin } from 'antd';
@@ -93,6 +94,10 @@ export const AvatarDropdown: React.FC<GlobalHeaderRightProps> = ({ menu, childre
       history.push('/settings/replication');
       return;
     }
+    if (key === 'notificationSettings') {
+      history.push('/settings/notifications');
+      return;
+    }
     history.push(`/account/${key}`);
   };
 
@@ -159,6 +164,11 @@ export const AvatarDropdown: React.FC<GlobalHeaderRightProps> = ({ menu, childre
             key: 'replicationSettings',
             icon: <ControlOutlined />,
             label: intl.formatMessage({ id: 'menu.account.replicationSettings' }),
+          },
+          {
+            key: 'notificationSettings',
+            icon: <BellOutlined />,
+            label: intl.formatMessage({ id: 'menu.account.notificationSettings' }),
           },
         ]
       : []),

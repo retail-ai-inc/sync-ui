@@ -1,16 +1,5 @@
 import React, { useEffect, useMemo, useState, useRef } from 'react';
-import {
-  Button,
-  Dropdown,
-  Empty,
-  Input,
-  Modal,
-  Segmented,
-  Space,
-  Table,
-  Tooltip,
-  message,
-} from 'antd';
+import { Button, Dropdown, Empty, Input, Modal, Space, Table, Tooltip, message } from 'antd';
 import {
   DeleteOutlined,
   EditOutlined,
@@ -20,20 +9,23 @@ import {
   PoweroffOutlined,
   ReloadOutlined,
   SearchOutlined,
-  SettingOutlined,
 } from '@ant-design/icons';
 import AddSync from './AddSync';
 import { fetchSyncList, startSync, stopSync, deleteSyncTask } from '@/services/ant-design-pro/sync';
 import { useAccess } from '@umijs/max';
-import { EngineTag, PageHeader, Route, StatRow, StatusBadge, Timestamp } from '@/components/ui';
-import { brand, shadow } from '@/theme';
+import {
+  CountFilter,
+  EngineTag,
+  PageHeader,
+  Panel,
+  RecordName,
+  Route,
+  StatusBadge,
+  Timestamp,
+} from '@/components/ui';
+import { brand } from '@/theme';
 
 import type { SyncItem, SyncConn } from '@/services/ant-design-pro/syncTypes';
-
-const optionalColumns = [
-  { key: 'lastRunTime', label: 'Last run' },
-  { key: 'objects', label: 'Objects' },
-];
 
 /** What the task replicates: the tables it names, or the whole database. */
 function scopeOf(record: SyncItem): string {
@@ -68,8 +60,7 @@ const SyncList: React.FC = () => {
   const [addModalOpen, setAddModalOpen] = useState(false);
   const [editingRecord, setEditingRecord] = useState<SyncItem | null>(null);
   const [searchValue, setSearchValue] = useState('');
-  const [statusFilter, setStatusFilter] = useState<string>('All');
-  const [extraColumns, setExtraColumns] = useState<string[]>(['lastRunTime']);
+  const [statusFilter, setStatusFilter] = useState('All');
 
   const access = useAccess();
   const isGuest = !access.canAdmin;
@@ -200,37 +191,25 @@ const SyncList: React.FC = () => {
   const columns = [
     {
       title: 'Task',
-      dataIndex: 'taskName',
       key: 'taskName',
-      width: 260,
+      width: 280,
       render: (_: any, record: SyncItem) => (
-        <div style={{ minWidth: 0 }}>
-          <div
-            style={{
-              fontWeight: 570,
-              color: brand.ink,
-              overflow: 'hidden',
-              textOverflow: 'ellipsis',
-              whiteSpace: 'nowrap',
-            }}
-          >
-            {record.taskName || `Task ${record.id}`}
-          </div>
-          <div style={{ marginTop: 2, fontSize: 12, color: brand.faint }}>
-            #{record.id} · {scopeOf(record)}
-          </div>
-        </div>
+        <RecordName
+          name={record.taskName || `Task ${record.id}`}
+          detail={`#${record.id} · ${scopeOf(record)}`}
+          onOpen={isGuest ? undefined : () => handleEdit(record)}
+        />
       ),
     },
     {
       title: 'Engine',
       dataIndex: 'sourceType',
       key: 'sourceType',
-      width: 130,
+      width: 170,
       render: (value: string) => <EngineTag engine={value} />,
     },
     {
-      title: 'Replicating',
+      title: 'Source and target',
       key: 'route',
       render: (_: any, record: SyncItem) => (
         <Route
@@ -265,14 +244,6 @@ const SyncList: React.FC = () => {
       render: (value: string) => <Timestamp value={value} />,
     },
     {
-      title: 'Objects',
-      key: 'objects',
-      width: 140,
-      render: (_: any, record: SyncItem) => (
-        <span style={{ fontSize: 13, color: brand.body }}>{scopeOf(record)}</span>
-      ),
-    },
-    {
       title: '',
       key: 'action',
       fixed: 'right' as const,
@@ -286,7 +257,6 @@ const SyncList: React.FC = () => {
                 type="text"
                 size="small"
                 aria-label={running ? 'Stop task' : 'Start task'}
-                danger={running}
                 disabled={isGuest}
                 icon={running ? <PoweroffOutlined /> : <PlayCircleOutlined />}
                 onClick={(e) => {
@@ -337,111 +307,68 @@ const SyncList: React.FC = () => {
     },
   ];
 
-  const visibleColumns = columns.filter((col) => {
-    const key = col.key as string;
-    if (optionalColumns.some((c) => c.key === key)) return extraColumns.includes(key);
-    return true;
-  });
-
   return (
-    <div style={{ padding: '20px 24px 32px' }}>
+    <div className="page">
       <PageHeader
         title="Sync tasks"
-        description="Every replication task this deployment runs, the pair of endpoints it copies between, and whether it is running right now."
         actions={
-          <>
-            <Button icon={<ReloadOutlined />} onClick={loadData} loading={loading}>
-              Refresh
-            </Button>
-            <Dropdown
-              trigger={['click']}
-              menu={{
-                items: optionalColumns.map((col) => ({
-                  key: col.key,
-                  label: col.label,
-                })),
-                selectable: true,
-                multiple: true,
-                selectedKeys: extraColumns,
-                onSelect: ({ key }) => setExtraColumns((prev) => [...prev, key]),
-                onDeselect: ({ key }) => setExtraColumns((prev) => prev.filter((k) => k !== key)),
+          <Tooltip title={guestNote}>
+            <Button
+              type="primary"
+              icon={<PlusOutlined />}
+              disabled={isGuest}
+              onClick={() => {
+                setEditingRecord(null);
+                setAddModalOpen(true);
               }}
             >
-              <Button icon={<SettingOutlined />}>Columns</Button>
-            </Dropdown>
-            <Tooltip title={guestNote}>
-              <Button
-                type="primary"
-                icon={<PlusOutlined />}
-                disabled={isGuest}
-                onClick={() => {
-                  setEditingRecord(null);
-                  setAddModalOpen(true);
-                }}
-              >
-                New task
-              </Button>
-            </Tooltip>
-          </>
+              New task
+            </Button>
+          </Tooltip>
         }
       />
 
-      <StatRow
-        items={[
-          { label: 'Tasks', value: counts.total },
-          { label: 'Running', value: counts.running, tone: 'success' },
-          { label: 'Stopped', value: counts.stopped, tone: counts.stopped ? 'warning' : 'neutral' },
-          { label: 'In error', value: counts.error, tone: counts.error ? 'danger' : 'neutral' },
-        ]}
-      />
-
-      <div
-        style={{
-          background: brand.surface,
-          border: `1px solid ${brand.line}`,
-          borderRadius: 12,
-          boxShadow: shadow.card,
-          overflow: 'hidden',
-        }}
+      <Panel
+        toolbar={
+          <>
+            <CountFilter
+              value={statusFilter}
+              onChange={setStatusFilter}
+              items={[
+                { value: 'All', label: 'All', count: counts.total },
+                { value: 'Running', label: 'Running', count: counts.running },
+                { value: 'Stopped', label: 'Stopped', count: counts.stopped },
+                { value: 'Error', label: 'Error', count: counts.error, danger: true },
+              ]}
+            />
+            <Space>
+              <Input
+                allowClear
+                value={searchValue}
+                onChange={(e) => setSearchValue(e.target.value)}
+                prefix={<SearchOutlined style={{ color: brand.faint }} />}
+                placeholder="Search name, engine or host"
+                style={{ width: 260 }}
+              />
+              <Tooltip title="Refresh">
+                <Button
+                  aria-label="Refresh"
+                  icon={<ReloadOutlined />}
+                  onClick={loadData}
+                  loading={loading}
+                />
+              </Tooltip>
+            </Space>
+          </>
+        }
       >
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            padding: '12px 16px',
-            borderBottom: `1px solid ${brand.lineSoft}`,
-            flexWrap: 'wrap',
-          }}
-        >
-          <Segmented
-            value={statusFilter}
-            onChange={(value) => setStatusFilter(String(value))}
-            options={[
-              { label: `All (${counts.total})`, value: 'All' },
-              { label: `Running (${counts.running})`, value: 'Running' },
-              { label: `Stopped (${counts.stopped})`, value: 'Stopped' },
-              { label: `Error (${counts.error})`, value: 'Error' },
-            ]}
-          />
-          <Input
-            allowClear
-            value={searchValue}
-            onChange={(e) => setSearchValue(e.target.value)}
-            prefix={<SearchOutlined style={{ color: brand.faint }} />}
-            placeholder="Search by name, engine or host"
-            style={{ width: 300 }}
-          />
-        </div>
-
         <Table
           dataSource={filteredData}
-          columns={visibleColumns}
+          columns={columns}
           rowKey={(record) => record.id}
           loading={loading}
           pagination={false}
-          scroll={{ x: 1080 }}
+          scroll={{ x: 1120 }}
           locale={{
             emptyText: (
               <Empty
@@ -456,7 +383,7 @@ const SyncList: React.FC = () => {
             ),
           }}
         />
-      </div>
+      </Panel>
 
       {/* AddSync brings its own dialog, so wrapping it in another one stacked
           two dialogs on top of each other — the outer title showed behind the

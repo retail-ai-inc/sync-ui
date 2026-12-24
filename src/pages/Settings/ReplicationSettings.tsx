@@ -1,5 +1,17 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Form, InputNumber, Skeleton, Switch, Typography, message } from 'antd';
+import {
+  Alert,
+  Button,
+  Collapse,
+  Form,
+  InputNumber,
+  Skeleton,
+  Switch,
+  Tooltip,
+  Typography,
+  message,
+} from 'antd';
+import { QuestionCircleOutlined } from '@ant-design/icons';
 import { useAccess, useIntl } from '@umijs/max';
 import {
   getReplicationSettings,
@@ -8,15 +20,32 @@ import {
 } from '@/services/ant-design-pro/settings';
 import { PageHeader, SectionCard } from '@/components/ui';
 import { apiErrorMessage } from '@/utils/apiError';
-import { brand, shadow } from '@/theme';
+import { brand } from '@/theme';
 
 const { Text } = Typography;
 
-/** A numeric setting. The unit lives in the label, the zero rule in the hint. */
+/** A label whose longer explanation is one hover away, so the form stays scannable. */
+const Label = ({ text, help }: { text: string; help?: string }) => (
+  <span>
+    {text}
+    {help ? (
+      <Tooltip title={help} styles={{ root: { maxWidth: 380 } }}>
+        <QuestionCircleOutlined
+          tabIndex={0}
+          aria-label={`About ${text}`}
+          style={{ marginLeft: 6, color: brand.faint }}
+        />
+      </Tooltip>
+    ) : null}
+  </span>
+);
+
+/** A numeric setting. The unit sits beside the value, the zero rule in the hint. */
 const NumberField = ({
   name,
   label,
   hint,
+  help,
   suffix,
   override,
 }: {
@@ -24,10 +53,11 @@ const NumberField = ({
   override?: React.ReactNode;
   label: string;
   hint?: React.ReactNode;
+  help?: string;
   suffix?: string;
 }) => (
   <Form.Item
-    label={label}
+    label={<Label text={label} help={help} />}
     name={name}
     rules={[
       {
@@ -47,27 +77,31 @@ const NumberField = ({
   </Form.Item>
 );
 
-/** A switch, with the consequence of turning it on written beside it. */
+/** A switch at the end of its row, with the consequence of turning it on under the label. */
 const ToggleField = ({
   name,
   label,
   hint,
+  help,
   override,
 }: {
   name: keyof Settings;
   override?: React.ReactNode;
   label: string;
   hint?: React.ReactNode;
+  help?: string;
 }) => (
-  <Form.Item
-    label={label}
-    name={name}
-    valuePropName="checked"
-    extra={override ?? hint}
-    style={{ marginBottom: 0 }}
-  >
-    <Switch />
-  </Form.Item>
+  <div className="toggle-field">
+    <label htmlFor={name}>
+      <strong>
+        <Label text={label} help={help} />
+      </strong>
+      <small>{override ?? hint}</small>
+    </label>
+    <Form.Item name={name} valuePropName="checked" noStyle>
+      <Switch />
+    </Form.Item>
+  </div>
 );
 
 /**
@@ -87,6 +121,7 @@ const ReplicationSettings: React.FC = () => {
   const [saving, setSaving] = useState<boolean>(false);
   const [dirty, setDirty] = useState<boolean>(false);
   const [overridden, setOverridden] = useState<Record<string, string>>({});
+  const [openGroups, setOpenGroups] = useState<string[]>([]);
 
   const t = useCallback(
     (id: string, fallback: string) => intl.formatMessage({ id, defaultMessage: fallback }),
@@ -159,7 +194,7 @@ const ReplicationSettings: React.FC = () => {
    */
   const overrideNote = (field: keyof Settings) =>
     overridden[field] ? (
-      <Text type="warning">
+      <Text type="warning" style={{ fontSize: 12.5 }}>
         {t('pages.settings.replication.overridden', 'Overruled by the environment')}:{' '}
         {overridden[field]}
       </Text>
@@ -167,34 +202,37 @@ const ReplicationSettings: React.FC = () => {
 
   const grid: React.CSSProperties = {
     display: 'grid',
-    gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))',
+    gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
     gap: '18px 20px',
   };
 
+  const advanced: (keyof Settings)[][] = [
+    [
+      'batchMaxEvents',
+      'batchMaxBytes',
+      'queueMaxEvents',
+      'queueMaxBytes',
+      'snapshotQueueMaxEvents',
+      'flushIntervalMs',
+      'copyBatchRows',
+      'redisBufferMaxBytes',
+    ],
+    ['mongoStreamAwaitMs', 'mongoWholeDocuments', 'mongoNoTransaction'],
+  ];
+  const overruled = (group: number) => {
+    const count = advanced[group].filter((name) => overridden[name]).length;
+    return count ? <Text type="warning">{count} set by the environment</Text> : null;
+  };
+
   return (
-    <div style={{ padding: '20px 24px 96px', maxWidth: 1180 }}>
+    <div className="page settings-page">
       <PageHeader
         title={t('pages.settings.replication.title', 'Replication settings')}
-        description={t(
-          'pages.settings.replication.subTitle',
-          'Stored in the control database and read when a task next starts. Zero means the built-in default.',
-        )}
-        actions={
-          <Button onClick={load} disabled={saving || loading}>
-            {t('pages.settings.replication.reload', 'Reload')}
-          </Button>
-        }
+        description="Read when a task next starts. 0 means the built-in default."
       />
 
       {loading ? (
-        <div
-          style={{
-            padding: 24,
-            background: brand.surface,
-            border: `1px solid ${brand.line}`,
-            borderRadius: 12,
-          }}
-        >
+        <div className="panel" style={{ padding: 24 }}>
           <Skeleton active paragraph={{ rows: 8 }} />
         </div>
       ) : !loaded ? (
@@ -202,6 +240,7 @@ const ReplicationSettings: React.FC = () => {
           type="error"
           showIcon
           message={t('pages.settings.replication.loadFailed', 'Could not read the settings')}
+          action={<Button onClick={load}>Reload</Button>}
         />
       ) : (
         <Form
@@ -211,215 +250,166 @@ const ReplicationSettings: React.FC = () => {
           disabled={!canAdmin || saving}
           layout="vertical"
           onFinish={save}
+          onFinishFailed={({ errorFields }) => {
+            const failed = errorFields.map(({ name }) => name[0]);
+            const groups = ['performance', 'mongodb'].filter((_, i) =>
+              advanced[i].some((name) => failed.includes(name)),
+            );
+            setOpenGroups((current) => [...new Set([...current, ...groups])]);
+          }}
           onValuesChange={() => setDirty(true)}
           requiredMark={false}
         >
           <SectionCard
-            title={t('pages.settings.replication.verify', 'Consistency check')}
-            description={t(
-              'pages.settings.replication.verifyNote',
-              'A full comparison reads every replicated row twice, on the source and on the target.',
-            )}
+            title="Monitoring"
+            description="How delays and differences between source and target are found."
           >
-            <div style={grid}>
-              <NumberField
-                name="verifyIntervalSeconds"
-                override={overrideNote('verifyIntervalSeconds')}
-                label={t('pages.settings.replication.verifyInterval', 'Interval')}
-                suffix="sec"
-                hint="0 leaves the check off."
-              />
+            <div className="settings-stack">
+              <div style={grid}>
+                <NumberField
+                  name="lagAlertSeconds"
+                  override={overrideNote('lagAlertSeconds')}
+                  label="Alert when a task falls behind by"
+                  suffix="sec"
+                />
+                <NumberField
+                  name="verifyIntervalSeconds"
+                  override={overrideNote('verifyIntervalSeconds')}
+                  label="Compare source and target every"
+                  suffix="sec"
+                  hint="0 turns the comparison off."
+                  help="A full comparison reads every replicated row twice, on the source and on the target."
+                />
+              </div>
               <ToggleField
                 name="verifyRepair"
                 override={overrideNote('verifyRepair')}
-                label={t('pages.settings.replication.verifyRepair', 'Repair what it finds')}
-                hint={t(
-                  'pages.settings.replication.verifyRepairNote',
-                  'A check that repairs is a second writer on the target.',
-                )}
+                label="Repair differences"
+                hint="Write to the target when a comparison finds a difference."
+                help="A comparison that repairs is a second writer on the target."
               />
             </div>
           </SectionCard>
 
           <SectionCard
-            title={t('pages.settings.replication.monitoring', 'Monitoring')}
-            description="How far behind a task may fall before it is reported."
+            title="Recovery"
+            description="What a task does when it cannot resume from its saved position."
           >
-            <div style={grid}>
-              <NumberField
-                name="lagAlertSeconds"
-                override={overrideNote('lagAlertSeconds')}
-                label={t('pages.settings.replication.lagAlert', 'Lag alert')}
-                suffix="sec"
-                hint="0 keeps the built-in threshold."
-              />
-            </div>
+            <ToggleField
+              name="recopyOnUnusablePosition"
+              override={overrideNote('recopyOnUnusablePosition')}
+              label="Copy the source again"
+              hint="Off, the task stops and waits for someone to act."
+              help="Redis keeps its replication history in memory, so restarting the source makes every saved position unusable. When on, the task copies the source again and then removes whatever the source has deleted since."
+            />
           </SectionCard>
 
-          <SectionCard
-            title={t('pages.settings.replication.recovery', 'Recovery')}
-            description="What a task does when the position it stored can no longer be used — a Redis source that restarted, for instance."
-          >
-            <div style={{ display: 'grid', gap: 20 }}>
-              <ToggleField
-                name="recopyOnUnusablePosition"
-                override={overrideNote('recopyOnUnusablePosition')}
-                label={t(
-                  'pages.settings.replication.recopy',
-                  'Copy the source again when the stored position cannot be used',
-                )}
-                hint={t(
-                  'pages.settings.replication.recopyNote',
-                  'Redis keeps its replication history in memory, so a restart of the source ends the history every stored position belongs to and the task can no longer resume. On, the task rebuilds the target by copying the source and then removes whatever the source has deleted since. Off, it stops and waits for someone — which for a standby means standing still until somebody notices.',
-                )}
-              />
-              <div style={grid}>
-                <NumberField
-                  name="redisBufferMaxBytes"
-                  override={overrideNote('redisBufferMaxBytes')}
-                  label={t('pages.settings.replication.redisBuffer', 'Redis buffer per shard')}
-                  suffix="bytes"
-                  hint={t(
-                    'pages.settings.replication.redisBufferNote',
-                    'The replication stream is written to local disk so that a stopped task resumes from there instead of taking a full copy — the source keeps a megabyte, this keeps gigabytes. Left at zero, each shard gets a share of the volume it is written to; a fixed figure per shard can add up to more disk than exists.',
-                  )}
-                />
-              </div>
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            title={t('pages.settings.replication.queues', 'Queues and copies')}
-            description={t(
-              'pages.settings.replication.queuesNote',
-              'The byte bound is what decides how much memory a running task can take. The copy batch is the load a first copy puts on the source.',
-            )}
-          >
-            <div style={grid}>
-              <NumberField
-                name="batchMaxEvents"
-                override={overrideNote('batchMaxEvents')}
-                label={t('pages.settings.replication.batchEvents', 'Events per batch')}
-              />
-              <NumberField
-                name="batchMaxBytes"
-                override={overrideNote('batchMaxBytes')}
-                label={t('pages.settings.replication.batchBytes', 'Bytes per batch')}
-                suffix="bytes"
-              />
-              <NumberField
-                name="queueMaxEvents"
-                override={overrideNote('queueMaxEvents')}
-                label={t('pages.settings.replication.queueEvents', 'Events queued')}
-              />
-              <NumberField
-                name="queueMaxBytes"
-                override={overrideNote('queueMaxBytes')}
-                label={t('pages.settings.replication.queueBytes', 'Bytes queued')}
-                suffix="bytes"
-              />
-              <NumberField
-                name="snapshotQueueMaxEvents"
-                override={overrideNote('snapshotQueueMaxEvents')}
-                label={t(
-                  'pages.settings.replication.snapshotQueueEvents',
-                  'Events queued by a first copy',
-                )}
-              />
-              <NumberField
-                name="flushIntervalMs"
-                override={overrideNote('flushIntervalMs')}
-                label={t('pages.settings.replication.flushInterval', 'Batch wait')}
-                suffix="ms"
-              />
-              <NumberField
-                name="copyBatchRows"
-                override={overrideNote('copyBatchRows')}
-                label={t('pages.settings.replication.copyBatchRows', 'Rows per copy round trip')}
-              />
-            </div>
-          </SectionCard>
-
-          <SectionCard
-            title={t('pages.settings.replication.mongo', 'MongoDB')}
-            description="How change streams are read, and how much of a document an update carries."
-          >
-            <div style={{ display: 'grid', gap: 20 }}>
-              <div style={grid}>
-                <NumberField
-                  name="mongoStreamAwaitMs"
-                  override={overrideNote('mongoStreamAwaitMs')}
-                  label={t('pages.settings.replication.streamAwait', 'Change stream await window')}
-                  suffix="ms"
-                  hint={t(
-                    'pages.settings.replication.streamAwaitNote',
-                    'On a sharded source this is a floor under every change’s latency: mongos answers when the window ends rather than when the event arrives. Shorter is less delay and one more poll per interval.',
-                  )}
-                />
-              </div>
-              <ToggleField
-                name="mongoWholeDocuments"
-                override={overrideNote('mongoWholeDocuments')}
-                label={t(
-                  'pages.settings.replication.wholeDocuments',
-                  'Replicate updates as whole documents',
-                )}
-                hint={t(
-                  'pages.settings.replication.wholeDocumentsNote',
-                  'Off, an update carries the fields it changed: a one-megabyte document whose status flips costs a few bytes instead of a megabyte each way. On, every update is read back whole on the source and written whole to the target — the way this worked before, and the way back if a delta is ever wrong for a collection.',
-                )}
-              />
-              <Alert
-                type="warning"
-                showIcon
-                message={t(
-                  'pages.settings.replication.noTransaction',
-                  'Apply batches without a transaction',
-                )}
-                description={
-                  <div style={{ display: 'grid', gap: 10 }}>
-                    <span>
-                      {t(
-                        'pages.settings.replication.noTransactionNote',
-                        'Gives up the atomicity of a batch: a half-applied batch and its position stop being one thing.',
-                      )}
-                    </span>
-                    <Form.Item
-                      name="mongoNoTransaction"
-                      valuePropName="checked"
-                      style={{ marginBottom: 0 }}
-                      extra={overrideNote('mongoNoTransaction')}
-                    >
-                      <Switch />
-                    </Form.Item>
+          <Collapse
+            className="settings-advanced"
+            activeKey={openGroups}
+            onChange={(keys) => setOpenGroups(([] as string[]).concat(keys))}
+            items={[
+              {
+                key: 'performance',
+                label: 'Performance tuning',
+                extra: overruled(0),
+                forceRender: true,
+                children: (
+                  <div style={grid}>
+                    <NumberField
+                      name="batchMaxEvents"
+                      override={overrideNote('batchMaxEvents')}
+                      label="Events per batch"
+                    />
+                    <NumberField
+                      name="batchMaxBytes"
+                      override={overrideNote('batchMaxBytes')}
+                      label="Bytes per batch"
+                      suffix="bytes"
+                    />
+                    <NumberField
+                      name="flushIntervalMs"
+                      override={overrideNote('flushIntervalMs')}
+                      label="Batch wait"
+                      suffix="ms"
+                    />
+                    <NumberField
+                      name="queueMaxEvents"
+                      override={overrideNote('queueMaxEvents')}
+                      label="Events queued"
+                    />
+                    <NumberField
+                      name="queueMaxBytes"
+                      override={overrideNote('queueMaxBytes')}
+                      label="Bytes queued"
+                      suffix="bytes"
+                      help="This decides how much memory a running task can take."
+                    />
+                    <NumberField
+                      name="snapshotQueueMaxEvents"
+                      override={overrideNote('snapshotQueueMaxEvents')}
+                      label="Events queued by a first copy"
+                    />
+                    <NumberField
+                      name="copyBatchRows"
+                      override={overrideNote('copyBatchRows')}
+                      label="Rows per copy round trip"
+                      help="The load a first copy puts on the source."
+                    />
+                    <NumberField
+                      name="redisBufferMaxBytes"
+                      override={overrideNote('redisBufferMaxBytes')}
+                      label="Redis buffer per shard"
+                      suffix="bytes"
+                      help="Changes are kept on local disk so that a stopped task can resume without a full copy. At 0, each shard gets a share of the volume. A fixed figure per shard can add up to more disk than exists."
+                    />
                   </div>
-                }
-              />
-            </div>
-          </SectionCard>
+                ),
+              },
+              {
+                key: 'mongodb',
+                label: 'MongoDB',
+                extra: overruled(1),
+                forceRender: true,
+                children: (
+                  <div className="settings-stack">
+                    <div style={grid}>
+                      <NumberField
+                        name="mongoStreamAwaitMs"
+                        override={overrideNote('mongoStreamAwaitMs')}
+                        label="Change stream wait"
+                        suffix="ms"
+                        help="On a sharded source, every change is delayed by at least this long. A shorter wait means less delay and more polling."
+                      />
+                    </div>
+                    <ToggleField
+                      name="mongoWholeDocuments"
+                      override={overrideNote('mongoWholeDocuments')}
+                      label="Replicate whole documents"
+                      hint="Off, an update sends only the fields it changed."
+                      help="When on, every update is read back whole from the source and written whole to the target. Use it if changed fields are ever applied wrongly for a collection."
+                    />
+                    <ToggleField
+                      name="mongoNoTransaction"
+                      override={overrideNote('mongoNoTransaction')}
+                      label="Apply batches without a transaction"
+                      hint={
+                        <Text type="warning" style={{ fontSize: 12 }}>
+                          A batch can be left half applied if the task stops.
+                        </Text>
+                      }
+                    />
+                  </div>
+                ),
+              },
+            ]}
+          />
 
-          <div
-            style={{
-              position: 'fixed',
-              right: 0,
-              bottom: 0,
-              left: 0,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'flex-end',
-              gap: 12,
-              padding: '12px 24px',
-              background: 'rgba(255,255,255,0.92)',
-              backdropFilter: 'blur(6px)',
-              borderTop: `1px solid ${brand.line}`,
-              boxShadow: shadow.card,
-              zIndex: 20,
-            }}
-          >
-            <span style={{ marginRight: 'auto', fontSize: 12.5, color: brand.muted }}>
+          <div className="save-bar">
+            <span>
               {dirty
-                ? 'Unsaved changes — a running task picks these up when it next starts.'
-                : 'A task reads these when it next starts.'}
+                ? 'Unsaved changes. A running task picks them up when it next starts.'
+                : 'No unsaved changes.'}
             </span>
             <Button onClick={load} disabled={saving}>
               {t('pages.settings.replication.reload', 'Reload')}

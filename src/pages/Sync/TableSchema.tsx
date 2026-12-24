@@ -1,7 +1,5 @@
 import React from 'react';
-import { useIntl } from '@umijs/max';
-import { Button, Space, Table, Typography } from 'antd';
-import { EyeInvisibleOutlined, LockOutlined } from '@ant-design/icons';
+import { Segmented, Table } from 'antd';
 import type { SchemaField } from '@/services/ant-design-pro/syncTypes';
 import type { FieldOption } from './mappings';
 
@@ -39,56 +37,50 @@ interface Props {
 }
 
 export default function TableSchema({ fields, options, onChange }: Props) {
-  const intl = useIntl();
   const data = React.useMemo(() => organizeFields(fields), [fields]);
   return (
     <Table<FieldRow>
+      size="small"
       columns={[
         {
-          title: intl.formatMessage({ id: 'pages.sync.fieldName' }),
+          title: 'Field',
           dataIndex: 'name',
-          render: (name, row) =>
-            row.children ? <Typography.Text strong>{name}</Typography.Text> : name,
+          render: (name, row) => (
+            <>
+              <span style={{ fontWeight: row.children ? 600 : undefined }}>{name}</span>
+              <span className="field-type">{row.type}</span>
+            </>
+          ),
         },
         {
-          title: intl.formatMessage({ id: 'pages.sync.fieldType' }),
-          dataIndex: 'type',
-        },
-        {
-          title: intl.formatMessage({ id: 'pages.sync.securityOptions' }),
-          key: 'securityOptions',
+          title: 'Protection',
+          key: 'protection',
+          width: 210,
           render: (_, row) => {
             if (row.children) return null;
             const field = row.fullName || row.name;
             const selected = options[field];
             return (
-              <Space size="middle">
-                <Button
-                  size="small"
-                  icon={<LockOutlined />}
-                  type={selected?.encrypt ? 'primary' : 'default'}
-                  aria-pressed={!!selected?.encrypt}
-                  onClick={() => onChange(field, { encrypt: !selected?.encrypt, mask: false })}
-                >
-                  {intl.formatMessage({ id: 'pages.sync.encrypt' })}
-                </Button>
-                <Button
-                  size="small"
-                  icon={<EyeInvisibleOutlined />}
-                  type={selected?.mask ? 'primary' : 'default'}
-                  aria-pressed={!!selected?.mask}
-                  onClick={() => onChange(field, { mask: !selected?.mask, encrypt: false })}
-                >
-                  {intl.formatMessage({ id: 'pages.sync.mask' })}
-                </Button>
-              </Space>
+              <Segmented
+                size="small"
+                aria-label={`Protection for ${field}`}
+                value={selected?.encrypt ? 'encrypt' : selected?.mask ? 'mask' : 'none'}
+                options={[
+                  { label: 'None', value: 'none' },
+                  { label: 'Mask', value: 'mask' },
+                  { label: 'Encrypt', value: 'encrypt' },
+                ]}
+                onChange={(value) =>
+                  onChange(field, { encrypt: value === 'encrypt', mask: value === 'mask' })
+                }
+              />
             );
           },
         },
       ]}
       dataSource={data}
       pagination={false}
-      expandable={{ indentSize: 24, defaultExpandAllRows: true }}
+      expandable={{ indentSize: 20, defaultExpandAllRows: true }}
     />
   );
 }

@@ -185,6 +185,7 @@ const defaults = () => {
   mocks['PUT /api/settings'] = (c) => data(c.body);
   mocks['GET /api/settings/notifications'] = data(notifications);
   mocks['PUT /api/settings/notifications'] = (c) => data(c.body);
+  mocks['POST /api/settings/notifications/test'] = { success: true };
   mocks['POST /api/login'] = { status: 'ok', accessToken: 'sample-token' };
   mocks['POST /api/login/google/callback'] = { status: 'ok', accessToken: 'google-token' };
   mocks['GET /api/currentUser'] = data({ name: 'Audit Admin', userId: 'u1', access: 'admin' });
@@ -467,7 +468,36 @@ test('notification settings keep a masked webhook and replace or remove it on re
   await page.locator('#dailyReport').click();
   await webhook.fill('');
   await expectText('Without a webhook, nothing is sent.');
-  assert.equal((await sent(3)).slackWebhookUrl, '');
+  assert(await button('Send test message').isDisabled());
+  await button('Save').click();
+  await expectText('Remove the Slack webhook?');
+  await button('Cancel', dialog).click();
+  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(requests('PUT /api/settings/notifications').length, 2);
+  await button('Save').click();
+  await button('Remove', dialog).click();
+  await page.getByText('No unsaved changes.').waitFor();
+  assert.equal(requests('PUT /api/settings/notifications').length, 3);
+  assert.equal(last('PUT /api/settings/notifications').body.slackWebhookUrl, '');
+});
+
+test('a test message goes out with what is on the page, and a refusal is shown', async () => {
+  const path = 'POST /api/settings/notifications/test';
+  await go('/settings/notifications');
+  await page.locator('#slackChannel').fill(' #typed ');
+  await button('Send test message').click();
+  await expectText('Test message sent. Look for it in Slack.');
+  assert.deepEqual(last(path).body, { slackWebhookUrl: '********', slackChannel: '#typed' });
+
+  mocks[path] = { status: 502, json: { success: false, message: 'channel_not_found' } };
+  await button('Send test message').click();
+  await expectText('channel_not_found');
+
+  await page.locator('#slackWebhookUrl').fill('http://hooks.example.test/a');
+  await button('Send test message').click();
+  await expectText('Enter a URL that starts with https://');
+  assert.equal(requests(path).length, 2);
+  assert.equal(requests('PUT /api/settings/notifications').length, 0);
 });
 
 test('the backup report has its own time, and is left out for a server without it', async () => {
@@ -491,6 +521,7 @@ test('the backup report has its own time, and is left out for a server without i
   await go('/settings/notifications');
   await page.locator('#dailyReport').click();
   assert.equal(await page.getByText('Backup report', { exact: true }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: 'Send test message' }).count(), 0);
   await button('Save').click();
   await page.getByText('No unsaved changes.').waitFor();
   assert.deepEqual(last('PUT /api/settings/notifications').body, { ...older, dailyReport: false });
@@ -548,6 +579,7 @@ test('guests cannot change sync, backup or site settings', async () => {
   await go('/settings/notifications');
   await expectText('Daily summary');
   assert(await button('Save').isDisabled());
+  assert(await button('Send test message').isDisabled());
   assert(await page.locator('#dailyReportTime').isDisabled());
   await go('/settings/auth');
   await expectText('testclient');

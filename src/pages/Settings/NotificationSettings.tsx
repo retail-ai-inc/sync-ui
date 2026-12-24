@@ -1,9 +1,10 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert, Button, Form, Input, Skeleton, Switch, TimePicker, message } from 'antd';
+import { Alert, Button, Form, Input, Modal, Skeleton, Switch, TimePicker, message } from 'antd';
 import dayjs from 'dayjs';
 import { useAccess } from '@umijs/max';
 import {
   getNotificationSettings,
+  sendTestNotification,
   storedWebhook,
   updateNotificationSettings,
   type NotificationSettings as Settings,
@@ -34,25 +35,31 @@ const Toggle = ({
 );
 
 const TimeOfDay = ({ name, disabled }: { name: keyof Settings; disabled: boolean }) => (
-  <Form.Item
-    label="Send at (Japan time)"
-    name={name}
-    getValueProps={(value?: string) => ({
-      value: value ? dayjs(`2000-01-01T${value}`) : undefined,
-    })}
-    normalize={(time?: dayjs.Dayjs) => time?.format('HH:mm')}
-    style={{ marginBottom: 0 }}
-  >
-    <TimePicker
-      allowClear={false}
-      needConfirm={false}
-      showNow={false}
-      format="HH:mm"
-      disabled={disabled}
-      // Enter confirms the time. It must not also submit the form.
-      onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
-    />
-  </Form.Item>
+  <div className="toggle-field">
+    <label htmlFor={name}>
+      <strong>Send at</strong>
+      <small>Japan time, every day.</small>
+    </label>
+    <Form.Item
+      name={name}
+      getValueProps={(value?: string) => ({
+        value: value ? dayjs(`2000-01-01T${value}`) : undefined,
+      })}
+      normalize={(time?: dayjs.Dayjs) => time?.format('HH:mm')}
+      noStyle
+    >
+      <TimePicker
+        allowClear={false}
+        needConfirm={false}
+        showNow={false}
+        format="HH:mm"
+        disabled={disabled}
+        style={{ width: 104, flex: 'none' }}
+        // Enter confirms the time. It must not also submit the form.
+        onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+      />
+    </Form.Item>
+  </div>
 );
 
 const isWebhook = (value: string) => {
@@ -69,6 +76,7 @@ const NotificationSettings: React.FC = () => {
   const [loaded, setLoaded] = useState<Settings>();
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [testing, setTesting] = useState(false);
   const [dirty, setDirty] = useState(false);
   const request = useRef<AbortController>();
   const locked = !canAdmin || saving;
@@ -102,8 +110,7 @@ const NotificationSettings: React.FC = () => {
     return () => request.current?.abort();
   }, [load]);
 
-  const save = async (values: Settings) => {
-    if (!loaded || locked) return;
+  const store = async (values: Settings) => {
     setSaving(true);
     try {
       const response = await updateNotificationSettings({
@@ -113,12 +120,49 @@ const NotificationSettings: React.FC = () => {
       });
       if (!response?.success) throw new Error(response?.message);
       form.setFieldsValue(response.data);
+      setLoaded(response.data);
       setDirty(false);
       message.success('Saved. The new settings apply within a few seconds.');
     } catch (error) {
       message.error(apiErrorMessage(error) || 'Not saved');
     } finally {
       setSaving(false);
+    }
+  };
+
+  const save = (values: Settings) => {
+    if (!loaded || locked) return;
+    if (!loaded.slackWebhookUrl || values.slackWebhookUrl?.trim()) {
+      store(values);
+      return;
+    }
+    Modal.confirm({
+      title: 'Remove the Slack webhook?',
+      content: 'Sync will send no Slack messages, alerts included.',
+      okText: 'Remove',
+      okButtonProps: { danger: true },
+      onOk: () => store(values),
+    });
+  };
+
+  const sendTest = async () => {
+    try {
+      await form.validateFields(['slackWebhookUrl']);
+    } catch {
+      return; // The field shows what is wrong.
+    }
+    setTesting(true);
+    try {
+      const response = await sendTestNotification({
+        slackWebhookUrl: form.getFieldValue('slackWebhookUrl')?.trim() ?? '',
+        slackChannel: form.getFieldValue('slackChannel')?.trim() ?? '',
+      });
+      if (!response?.success) throw new Error(response?.message);
+      message.success('Test message sent. Look for it in Slack.');
+    } catch (error) {
+      message.error(apiErrorMessage(error) || 'The test message was not sent');
+    } finally {
+      setTesting(false);
     }
   };
 
@@ -159,12 +203,12 @@ const NotificationSettings: React.FC = () => {
               <Toggle
                 name="rowCountMonitoring"
                 label="Count rows"
-                hint="Counts every replicated table on both databases, at regular intervals and for the daily summary."
+                hint="Counts rows in both databases. The daily summary needs this."
               />
               <Toggle
                 name="dailyReport"
                 label="Send the daily summary to Slack"
-                hint="Covers MongoDB tables whose count filter has a daily date condition. Differences and failed counts come first."
+                hint="MongoDB tables with a daily date filter only. Differences come first."
                 disabled={locked || !counting}
               />
               <TimeOfDay name="dailyReportTime" disabled={locked || !counting || !reporting} />
@@ -174,13 +218,13 @@ const NotificationSettings: React.FC = () => {
           {loaded.backupReport !== undefined && (
             <SectionCard
               title="Backup report"
-              description="One message a day on the backups of the last 24 hours."
+              description="One message a day covering the last 24 hours."
             >
               <div className="settings-stack">
                 <Toggle
                   name="backupReport"
                   label="Send the backup report to Slack"
-                  hint="Lists the backups that failed or did not run, then the rows and size of each one that completed."
+                  hint="Failed and missed backups first, then rows and size."
                 />
                 <TimeOfDay name="backupReportTime" disabled={locked || !backups} />
               </div>
@@ -198,7 +242,7 @@ const NotificationSettings: React.FC = () => {
               <Form.Item
                 label="Webhook URL"
                 name="slackWebhookUrl"
-                extra="The stored URL is never shown. Type over it to replace it, or clear it to stop all Slack messages."
+                extra="Type over it to replace it. Without it, no Slack message is sent, alerts included."
                 rules={[
                   {
                     validator: async (_, value?: string) => {
@@ -213,6 +257,7 @@ const NotificationSettings: React.FC = () => {
                 <Input.Password
                   allowClear
                   visibilityToggle={webhook !== storedWebhook}
+                  className={webhook === storedWebhook ? 'stored-secret' : undefined}
                   autoComplete="new-password"
                   placeholder="https://hooks.slack.com/services/…"
                   onFocus={(event) => event.target.select()}
@@ -226,6 +271,22 @@ const NotificationSettings: React.FC = () => {
               >
                 <Input allowClear placeholder="#sync-alerts" />
               </Form.Item>
+              {/* A server without the backup report has no test message either. */}
+              {loaded.backupReport !== undefined && (
+                <div className="toggle-field">
+                  <div>
+                    <strong>Check the connection</strong>
+                    <small>Sends one message to this channel.</small>
+                  </div>
+                  <Button
+                    onClick={sendTest}
+                    loading={testing}
+                    disabled={locked || !webhook?.trim()}
+                  >
+                    Send test message
+                  </Button>
+                </div>
+              )}
             </div>
           </SectionCard>
 

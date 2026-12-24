@@ -184,6 +184,7 @@ const engines: Record<string, { label: string; fg: string; bg: string }> = {
   mariadb: { label: 'MariaDB', fg: '#9a3412', bg: '#fff7ed' },
   postgresql: { label: 'PostgreSQL', fg: '#1d4ed8', bg: '#eff6ff' },
   postgres: { label: 'PostgreSQL', fg: '#1d4ed8', bg: '#eff6ff' },
+  'mysql-mongodb': { label: 'MySQL → MongoDB', fg: '#6d28d9', bg: '#f5f3ff' },
   redis: { label: 'Redis', fg: '#b91c1c', bg: '#fef2f2' },
 };
 

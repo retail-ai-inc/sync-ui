@@ -47,6 +47,9 @@ export default function TablePicker({
   }, [names, onSelect, search, selected, view]);
   const virtual = rows.length > 100;
 
+  // What the panel leaves below the search box, and below the header when tables can be chosen.
+  const height = onSelect ? 274 : 348;
+
   return (
     <div className="table-picker">
       <div className="table-picker-tools">
@@ -79,7 +82,7 @@ export default function TablePicker({
         pagination={false}
         showHeader={!!onSelect && rows.length > 0}
         virtual={virtual}
-        scroll={virtual ? { x: 260, y: 300 } : { y: 300 }}
+        scroll={virtual ? { x: 260, y: height } : { y: height }}
         columns={[
           {
             title: 'Select all',

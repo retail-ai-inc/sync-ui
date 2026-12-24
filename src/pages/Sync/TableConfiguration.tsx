@@ -15,6 +15,7 @@ interface Props {
   onChange: (patch: Partial<Mapping>) => void;
   connection: ProbeParams;
   taskId: string;
+  taskType: string;
 }
 
 /** The options of the table open in the picker. */
@@ -24,6 +25,7 @@ export default function TableConfiguration({
   onChange,
   connection: params,
   taskId,
+  taskType,
 }: Props) {
   const { security, conditions, settings } = mapping;
   const [active, setActive] = useState('fields');
@@ -111,7 +113,7 @@ export default function TableConfiguration({
             label: 'Options',
             children: (
               <TableSettings
-                mongodb={params.dbType === 'mongodb'}
+                taskType={taskType}
                 values={values}
                 onChange={(next) => onChange({ settings: { ...settings, [table]: next } })}
               />

@@ -609,6 +609,55 @@ test('ignoring deletes is offered only where the replicator supports it', async 
   assert.equal(table.advancedSettings.maxRetries, 5);
 });
 
+test('a MySQL to MongoDB task probes each side with its own engine', async () => {
+  mocks['POST /api/test-connection'] = ({ body }) =>
+    data({
+      tables: body.dbType === 'mysql' ? ['_sync_direction_lock', 'orders', 'users'] : ['orders'],
+    });
+  await openEditor('/Sync', 'New task');
+  await field('taskName').fill('Archive orders');
+  await dialog.locator('.ant-select:visible').first().click();
+  await page
+    .locator('.ant-select-item-option:visible')
+    .getByText('MySQL → MongoDB', { exact: true })
+    .click();
+  assert.equal(await field('sourceConn_port').inputValue(), '3306');
+  assert.equal(await field('targetConn_port').inputValue(), '27017');
+  for (const role of ['source', 'target']) {
+    await field(role + 'Conn_host').fill(role + '.test');
+    await field(role + 'Conn_database').fill('shop');
+  }
+  await next();
+  await expectText('users');
+  assert.equal(await byText('_sync_direction_lock').count(), 0);
+  assert.equal(await dialog.getByRole('radio', { name: /Whole database/ }).count(), 0);
+  assert.deepEqual(
+    requests('POST /api/test-connection').map(({ body }) => [body.role, body.dbType]),
+    [
+      ['source', 'mysql'],
+      ['target', 'mongodb'],
+    ],
+  );
+  await save();
+  await expectText('Select at least one table.');
+  const users = dialog.getByRole('row').filter({ hasText: 'users' }).getByRole('checkbox');
+  await dialog.getByRole('row').filter({ hasText: 'orders' }).getByRole('checkbox').check();
+  await users.check();
+  await expectText('Not on the target yet: users');
+  await users.uncheck();
+  await byText('Not on the target yet: users').waitFor({ state: 'hidden' });
+  await expectText('nested.validate');
+  assert.equal(last('POST /api/tables/schema').body.sourceType, 'mysql');
+  await tab('Options');
+  assert.equal(await dialog.getByRole('switch', { name: 'Copy indexes' }).count(), 0);
+  await dialog.getByRole('switch', { name: 'Ignore deletes' }).click();
+  await saved();
+  const body = last('POST /api/sync').body;
+  assert.equal(body.sourceType, 'mysql-mongodb');
+  assert.equal(body.mappings[0].tables.length, 1);
+  assert.equal(body.mappings[0].tables[0].advancedSettings.ignoreDeleteOps, true);
+});
+
 test('a Redis task has no tables to choose', async () => {
   await openEditor('/Sync', 'New task');
   await field('taskName').fill('Copy cache');

@@ -205,7 +205,7 @@ const SyncList: React.FC = () => {
       title: 'Engine',
       dataIndex: 'sourceType',
       key: 'sourceType',
-      width: 130,
+      width: 170,
       render: (value: string) => <EngineTag engine={value} />,
     },
     {

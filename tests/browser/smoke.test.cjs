@@ -123,7 +123,13 @@ const byText = (value, root = page) => root.getByText(value, { exact: true }).fi
 const expectText = (value, root = page) => byText(value, root).waitFor();
 const button = (name, root = page) => root.getByRole('button', { name }).first();
 const tab = (name) => page.getByRole('tab').filter({ hasText: name }).first().click();
-const next = () => dialog.locator('.ant-modal-footer .ant-btn-primary').last().click();
+const next = () => button('Next', dialog).click();
+const save = () => dialog.locator('.ant-modal-footer .ant-btn-primary').last().click();
+const saved = async () => {
+  await save();
+  await dialog.waitFor({ state: 'hidden' });
+};
+const pick = (name) => dialog.getByRole('button', { name, exact: true }).click();
 const requests = (key) => fixture.calls.filter((call) => call.key === key);
 const last = (key) => requests(key).at(-1);
 const field = (suffix) => dialog.locator('input[id$="' + suffix + '"]:visible').first();
@@ -183,40 +189,62 @@ test('password sign-in preserves a local return URL', async () => {
   assert.equal(last('GET /api/backup').auth, 'Bearer sample-token');
 });
 
+test('a sign-in that is not remembered ends with its tab', async () => {
+  const signIn = async (remember) => {
+    await go('/user/login');
+    await page.getByPlaceholder('Your username').fill('user');
+    await page.getByPlaceholder('Your password').fill('placeholder-only');
+    await page.getByRole('checkbox', { name: 'Remember me' }).setChecked(remember);
+    await button('Login').click();
+    await expectText(task.taskName);
+  };
+  const stored = () =>
+    page.evaluate(() => [localStorage, sessionStorage].map((s) => s.getItem('accessToken')));
+
+  await signIn(true);
+  assert.deepEqual(await stored(), ['sample-token', null]);
+  // Signing in again without it must not leave the remembered token behind.
+  await signIn(false);
+  assert.deepEqual(await stored(), [null, 'sample-token']);
+  await page.reload();
+  await expectText(task.taskName);
+  assert.equal(last('GET /api/sync').auth, 'Bearer sample-token');
+
+  const other = await page.context().newPage();
+  await other.goto(new URL('/user/login', page.url()).href);
+  assert.equal(await other.evaluate(() => sessionStorage.getItem('accessToken')), null);
+  await other.close();
+});
+
 test('editing a sync task keeps both mappings and probes only the requested schema', async () => {
   await go('/Sync');
   await expectText(task.taskName);
   await button('Edit task').click();
   await expectText('Edit sync task');
+  await button('Test connection', dialog).click();
+  await dialog.getByText('Connected', { exact: false }).first().waitFor();
   await next();
-  await page.locator('input[value="db01.test"]').first().waitFor();
-  await button('Test Connection', dialog).click();
-  await expectText('Source DB connection successful');
-  await next();
-  await page.locator('input[value="db02.test"]').first().waitFor();
-  await next();
-  await expectText('Replicate the whole database');
-  assert.equal(requests('POST /api/test-connection').length, 3);
+  await expectText('Whole database');
+  // The source was already verified, so only the target is probed on the way.
   assert.deepEqual(
     requests('POST /api/test-connection').map((x) => x.body.role),
-    ['source', 'source', 'target'],
+    ['source', 'target'],
   );
   assert(
     requests('POST /api/test-connection').every(
       (x) => x.body.taskId === '100' && x.body.password === '********',
     ),
   );
-  assert.equal(requests('POST /api/tables/schema').length, 0);
-  await tab('Schema');
   await expectText('nested.validate');
-  assert.equal(last('POST /api/tables/schema').body.taskId, '100');
   assert.equal(requests('POST /api/tables/schema').length, 1);
-  await next();
-  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(last('POST /api/tables/schema').body.taskId, '100');
+  assert.equal(last('POST /api/tables/schema').body.tableName, 'orders');
+  await saved();
+  assert.equal(requests('POST /api/test-connection').length, 2);
   const body = last('PUT /api/sync/100').body;
   assert.equal(body.mappings[0].tables[0].targetTable, 'orders2');
   assert.equal(body.mappings[0].tables[0].advancedSettings.maxRetries, 5);
-  assert.deepEqual(body.mappings[1], task.mappings[1]);
+  assert.deepEqual(body.mappings, task.mappings);
   assert.equal(body.enable, false);
   assert.equal(body.retention_window, '6h');
   assert.equal(body.securityEnabled, true);
@@ -237,17 +265,54 @@ test('renaming a sync task keeps multiple targets for the same source table', as
   await openEditor('/Sync', 'Edit task');
   await field('taskName').fill('Renamed task');
   await next();
-  await field('sourceConn_host').waitFor();
-  await next();
-  await field('targetConn_host').waitFor();
-  await next();
   await expectText('Multiple targets for orders');
-  await next();
-  await dialog.waitFor({ state: 'hidden' });
+  await saved();
   const body = last('PUT /api/sync/100').body;
   assert.equal(body.taskName, 'Renamed task');
   assert.equal(body.securityEnabled, true);
   assert.deepEqual(body.mappings, [first]);
+});
+
+test('a task can be renamed while its databases are unreachable', async () => {
+  mocks['POST /api/test-connection'] = { status: 500, json: { success: false } };
+  await openEditor('/Sync', 'Edit task');
+  await field('taskName').fill('Renamed task');
+  await saved();
+  assert.equal(requests('POST /api/test-connection').length, 0);
+  const body = last('PUT /api/sync/100').body;
+  assert.equal(body.taskName, 'Renamed task');
+  assert.deepEqual(body.mappings, task.mappings);
+  assert.deepEqual(body.sourceConn, task.sourceConn);
+
+  await openEditor('/Sync', 'Edit task');
+  await field('sourceConn_host').fill('unreachable.test');
+  await save();
+  await dialog.getByText('Connection failed', { exact: false }).first().waitFor();
+  assert.equal(requests('PUT /api/sync/100').length, 1);
+});
+
+test('selecting tables keeps saved options and never falls back to the whole database', async () => {
+  await openEditor('/Sync', 'Edit task');
+  await next();
+  await pick('users');
+  await dialog.getByRole('radiogroup', { name: 'Protection for id' }).getByText('Encrypt').click();
+  await dialog.getByLabel('Search tables').fill('ord');
+  await dialog.getByRole('row').filter({ hasText: 'orders' }).getByRole('checkbox').uncheck();
+  await dialog.getByLabel('Search tables').fill('');
+  await saved();
+  const [first, second] = last('PUT /api/sync/100').body.mappings;
+  assert.deepEqual(second, task.mappings[1]);
+  assert.equal(first.sourceSchema, 'main');
+  assert.equal(first.tables.length, 1);
+  assert.equal(first.tables[0].sourceTable, 'users');
+  assert.deepEqual(first.tables[0].fieldSecurity, [{ field: 'id', securityType: 'encrypted' }]);
+
+  await openEditor('/Sync', 'Edit task');
+  await next();
+  await dialog.getByRole('row').filter({ hasText: 'orders' }).getByRole('checkbox').uncheck();
+  await save();
+  await expectText('Select at least one table, or choose the whole database.');
+  assert.equal(requests('PUT /api/sync/100').length, 1);
 });
 
 test('editing a backup preserves its field selection, destination and range operators', async () => {
@@ -256,27 +321,49 @@ test('editing a backup preserves its field selection, destination and range oper
   await button('Edit workflow').click();
   await expectText('Edit backup workflow');
   await next();
-  await page.locator('input[value="mongo.test"]').first().waitFor();
-  await next();
-  await expectText('Table Selection Mode');
-  await tab('Field Selection');
+  await expectText('Name pattern');
   await expectText('data.secret');
   assert.equal(requests('POST /api/tables/schema').length, 1);
   assert.equal(last('POST /api/tables/schema').body.backupId, '10');
   assert.equal(last('POST /api/test-connection').body.backupId, '10');
-  await tab('Query Builder');
+  await tab('Filters');
   await expectText('0003');
-  await tab('Target Location');
-  await page.locator('input[value="gs://test-only/path"]').first().waitFor();
   await next();
-  await dialog.waitFor({ state: 'hidden' });
+  assert.equal(await field('gcsPath').inputValue(), 'gs://test-only/path');
+  await saved();
+  assert.equal(requests('POST /api/test-connection').length, 1);
   const body = last('PUT /api/backup/10').body;
   assert.deepEqual(body.database, job.database);
   assert.deepEqual(body.query, job.query);
   assert.deepEqual(body.destination, job.destination);
   assert.equal(body.compressionType, 'gzip');
+  assert.equal(body.schedule, job.schedule);
   assert.equal(body.name, job.name);
   assert.equal(body.sourceType, 'mongodb');
+});
+
+test('changing a schedule keeps the tables of a pattern without reading the database', async () => {
+  mocks['POST /api/test-connection'] = { status: 500, json: { success: false } };
+  await go('/backup');
+  await expectText(job.name);
+  await page.getByRole('button', { name: 'Edit workflow' }).nth(1).click();
+  await dialog.getByRole('button', { name: /Schedule and destination/ }).click();
+  await dialog.getByRole('combobox', { name: 'Frequency' }).press('ArrowDown');
+  await page
+    .locator('.ant-select-item-option')
+    .filter({ hasText: 'Custom (cron)' })
+    .first()
+    .click();
+  await dialog.getByLabel('Cron expression').fill('*/10 * * *');
+  await save();
+  await expectText('Enter a cron expression with five fields');
+  await dialog.getByLabel('Cron expression').fill('*/10 * * * *');
+  await saved();
+  assert.equal(requests('POST /api/test-connection').length, 0);
+  const body = last('PUT /api/backup/11').body;
+  assert.equal(body.schedule, '*/10 * * * *');
+  assert.deepEqual(body.database.tables, ['users']);
+  assert.equal(body.regexPattern, '^user');
 });
 
 test('editing sampled fields preserves saved columns absent from the schema', async () => {
@@ -284,17 +371,12 @@ test('editing sampled fields preserves saved columns absent from the schema', as
   mocks['GET /api/backup'] = data([{ ...job, database: { ...job.database, fields } }]);
   await openEditor('/backup', 'Edit workflow');
   await next();
-  await field('host').waitFor();
-  await next();
-  await tab('Field Selection');
   await expectText('Absent from this schema');
   const row = (name) =>
     dialog.getByRole('row').filter({ has: page.getByText(name, { exact: true }) });
   assert(await row('legacy').getByRole('checkbox').isChecked());
   await row('data.secret').getByRole('checkbox').check();
-  await tab('Target Location');
-  await next();
-  await dialog.waitFor({ state: 'hidden' });
+  await saved();
   const sent = last('PUT /api/backup/10').body.database.fields.orders;
   assert.deepEqual(sent.sort(), ['data.secret', 'id', 'legacy']);
 });
@@ -304,19 +386,15 @@ test('a new filter applies to all current regular-expression matches', async () 
   await expectText(job.name);
   await page.getByRole('button', { name: 'Edit workflow' }).nth(1).click();
   await next();
-  await expectText('Host');
-  await next();
-  await expectText('Table Selection Mode');
+  await expectText('2 of 5 tables match');
   await expectText('users_2024');
-  await tab('Field Selection');
   await expectText('data.secret');
-  await tab('Query Builder');
-  await page.getByPlaceholder('Field Name', { exact: true }).fill('count');
+  await tab('Filters');
+  await page.getByPlaceholder('Field name', { exact: true }).fill('count');
   await page.getByPlaceholder('Value', { exact: true }).fill('42');
   await button('Add condition').click();
-  await tab('Target Location');
-  await next();
-  await dialog.waitFor({ state: 'hidden' });
+  await expectText('42');
+  await saved();
   const body = last('PUT /api/backup/11').body;
   assert.deepEqual(body.database.tables, ['users', 'users_2024']);
   assert.equal(body.regexPattern, '^user');
@@ -335,6 +413,7 @@ test('saving replication settings makes one request and includes explicit false 
   await page.locator('#recopyOnUnusablePosition').click();
   await button('Save').click();
   await expectText('Saved. A task reads these when it next starts.');
+  // The collapsed groups are never opened here, and their values must still be sent.
   assert.equal(requests('PUT /api/settings').length, 1);
   assert.deepEqual(last('PUT /api/settings').body, {
     ...settings,
@@ -382,8 +461,10 @@ test('guests cannot change sync, backup or site settings', async () => {
   mocks['GET /api/currentUser'] = data({ name: 'Guest User', userId: 'u2', access: 'guest' });
   await go('/backup');
   await expectText(job.name);
-  for (const name of ['New workflow', 'Pause workflow', 'Edit workflow', 'Run workflow'])
+  for (const name of ['New workflow', 'Edit workflow', 'Run workflow'])
     assert(await button(name).isDisabled(), name);
+  assert(await page.getByRole('switch').first().isDisabled());
+  assert.equal(await page.getByRole('button', { name: job.name }).count(), 0);
   await go('/Sync');
   await expectText(task.taskName);
   assert(await button('New task').isDisabled());
@@ -411,9 +492,9 @@ test('a manual run survives refreshing a filtered task list', async () => {
   await go('/backup');
   await expectText(job.name);
   await button('Run workflow').click();
-  await button('OK').click();
+  await button('Run now').click();
   await expectText('Running');
-  const search = page.locator('.job-list-container input').first();
+  const search = page.getByPlaceholder('Search name, table or path');
   await search.fill('Existing');
   await button('Refresh').click();
   await expectText('Data refreshed successfully');
@@ -435,7 +516,14 @@ const positionFields = [
 test('the task editor leaves position storage to Sync for every engine', async () => {
   await openEditor('/Sync', 'New task');
   await field('taskName').fill('Copy orders');
-  for (const engine of ['mysql', 'mariadb', 'mongodb', 'redis', 'postgresql']) {
+  const ports = {
+    MySQL: '3306',
+    MariaDB: '3306',
+    MongoDB: '27017',
+    Redis: '6379',
+    PostgreSQL: '5432',
+  };
+  for (const [engine, port] of Object.entries(ports)) {
     const selector = dialog.locator('.ant-select:visible').first();
     await selector.click();
     await page
@@ -443,21 +531,20 @@ test('the task editor leaves position storage to Sync for every engine', async (
       .getByText(engine, { exact: true })
       .click();
     await selector.locator('.ant-select-selection-item').filter({ hasText: engine }).waitFor();
-    if (engine === 'postgresql') await field('pg_plugin').waitFor();
+    assert.equal(await field('sourceConn_port').inputValue(), port);
+    assert.equal(await field('targetConn_port').inputValue(), port);
     for (const key of positionFields) {
       assert.equal(await field(key).count(), 0, engine + ' should not ask for ' + key);
     }
   }
-  await next();
+  await expectText('PostgreSQL replication options');
   for (const role of ['source', 'target']) {
     await field(role + 'Conn_host').fill(role + '.test');
-    await field(role + 'Conn_port').fill('5432');
     await field(role + 'Conn_database').fill('orders');
-    await next();
   }
-  await dialog.getByRole('switch', { name: 'Replicate the whole database' }).click();
   await next();
-  await dialog.waitFor({ state: 'hidden' });
+  await dialog.getByRole('radio', { name: /Whole database/ }).check();
+  await saved();
   const body = last('POST /api/sync').body;
   assert.equal(body.sourceType, 'postgresql');
   assert.equal(body.pg_replication_slot, 'sync_slot');
@@ -470,17 +557,17 @@ test('creating a whole-database sync does not require a list of tables', async (
   mocks['POST /api/test-connection'] = data({ tables: null });
   await openEditor('/Sync', 'New task');
   await field('taskName').fill('Copy DB');
-  await next();
   for (const role of ['source', 'target']) {
     await field(role + 'Conn_host').fill(role + '.test');
-    await field(role + 'Conn_port').fill('3306');
     await field(role + 'Conn_database').fill('app');
-    await next();
   }
-  await expectText('Replicate the whole database');
-  await page.getByRole('switch', { name: 'Replicate the whole database' }).click();
   await next();
-  await dialog.waitFor({ state: 'hidden' });
+  await expectText('Whole database');
+  await save();
+  await expectText('Select at least one table, or choose the whole database.');
+  assert.equal(requests('POST /api/sync').length, 0);
+  await dialog.getByRole('radio', { name: /Whole database/ }).check();
+  await saved();
   const body = last('POST /api/sync').body;
   assert.deepEqual(body.mappings, [{ tables: [] }]);
   assert.equal(body.taskName, 'Copy DB');
@@ -493,6 +580,53 @@ test('creating a whole-database sync does not require a list of tables', async (
   assert.equal(requests('POST /api/tables/schema').length, 0);
 });
 
+test('moving a pattern to another database saves the tables that database has', async () => {
+  mocks['POST /api/test-connection'] = data({ tables: ['users_eu', 'users_us', 'orders'] });
+  await go('/backup');
+  await expectText(job.name);
+  await page.getByRole('button', { name: 'Edit workflow' }).nth(1).click();
+  await field('host').fill('other.test');
+  await saved();
+  assert.equal(requests('POST /api/test-connection').length, 1);
+  assert.deepEqual(last('PUT /api/backup/11').body.database.tables, ['users_eu', 'users_us']);
+});
+
+test('ignoring deletes is offered only where the replicator supports it', async () => {
+  await openEditor('/Sync', 'Edit task');
+  await next();
+  await tab('Options');
+  await expectText('Rows deleted on the source are also deleted on the target.');
+  assert.equal(await dialog.getByRole('switch', { name: 'Ignore deletes' }).count(), 0);
+
+  mocks['GET /api/sync'] = data([{ ...task, sourceType: 'mongodb' }]);
+  await openEditor('/Sync', 'Edit task');
+  await next();
+  await tab('Options');
+  await dialog.getByRole('switch', { name: 'Ignore deletes' }).click();
+  await saved();
+  const table = last('PUT /api/sync/100').body.mappings[0].tables[0];
+  assert.equal(table.advancedSettings.ignoreDeleteOps, true);
+  assert.equal(table.advancedSettings.maxRetries, 5);
+});
+
+test('a Redis task has no tables to choose', async () => {
+  await openEditor('/Sync', 'New task');
+  await field('taskName').fill('Copy cache');
+  await dialog.locator('.ant-select:visible').first().click();
+  await page.locator('.ant-select-item-option:visible').getByText('Redis', { exact: true }).click();
+  for (const role of ['source', 'target']) {
+    await field(role + 'Conn_host').fill(role + '.test');
+    await field(role + 'Conn_database').fill('0');
+  }
+  await expectText('A Redis task copies the whole database, so there are no tables to choose.');
+  assert.equal(await button('Next', dialog).count(), 0);
+  await saved();
+  const body = last('POST /api/sync').body;
+  assert.equal(body.sourceType, 'redis');
+  assert.equal(body.sourceConn.port, '6379');
+  assert.deepEqual(body.mappings, [{ tables: [] }]);
+});
+
 test('creating a MySQL backup uses its defaults and validates the destination', async () => {
   await openEditor('/backup', 'New workflow');
   await field('name').fill('Backup DB');
@@ -502,47 +636,44 @@ test('creating a MySQL backup uses its defaults and validates the destination', 
     .filter({ hasText: 'MySQL' })
     .first()
     .click();
-  await next();
   await field('host').fill('backup.test');
   assert.equal(await field('port').inputValue(), '3306');
   await field('database').fill('app');
   await next();
-  await expectText('Table Selection Mode');
-  await byText('orders', dialog).click();
-  await button('Select >').click();
-  await tab('Field Selection');
+  await expectText('Name pattern');
+  await pick('orders');
   await expectText('data.secret');
-  await tab('Query Builder');
+  await tab('Filters');
   const operator = dialog.getByRole('combobox', { name: 'Operator', exact: true });
   await operator.press('ArrowDown');
   const dropdown = page
     .locator('.ant-select-dropdown:not(.ant-select-dropdown-hidden)')
-    .filter({ hasText: 'dateRange' });
+    .filter({ hasText: 'date range' });
   await dropdown.waitFor();
   // The opening animation briefly scales the list to zero, so read it without a visibility filter.
   assert.deepEqual(await dropdown.locator('.ant-select-item-option-content').allTextContents(), [
     '=',
-    'dateRange',
+    'date range',
   ]);
   await page.keyboard.press('Escape');
-  await page.getByPlaceholder('Field Name', { exact: true }).fill('sku');
+  await page.getByPlaceholder('Field name', { exact: true }).fill('sku');
   await page.getByPlaceholder('Value', { exact: true }).fill('0003');
   await button('Add condition').click();
   await expectText('0003');
   await next();
-  await expectText('Please enter GCS path');
+  await save();
+  await expectText('Enter a Cloud Storage path');
   assert(!last('POST /api/backup'));
   await field('gcsPath').fill('gs://testing/bucket');
-  await field('fileNamePattern').fill('daily');
-  await next();
-  await dialog.waitFor({ state: 'hidden' });
+  await saved();
   const body = last('POST /api/backup').body;
   assert.equal(body.sourceType, 'mysql');
   assert.equal(body.format, 'csv');
   assert.deepEqual(body.query, { orders: { sku: '0003' } });
   assert.equal(body.database.url, 'backup.test:3306');
   assert.deepEqual(body.database.tables, ['orders']);
-  assert.equal(body.destination.fileNamePattern, 'daily');
+  assert.equal(body.compressionType, 'zip');
+  assert.equal(body.destination.gcsPath, 'gs://testing/bucket');
   assert.equal(body.schedule, '0 2 * * *');
 });
 
@@ -576,18 +707,12 @@ test('retrying a failed schema probe keeps saved field selections', async () => 
   mocks['POST /api/tables/schema'] = { status: 500, json: { success: false } };
   await openEditor('/backup', 'Edit workflow');
   await next();
-  await expectText('Host');
-  await next();
-  await expectText('Table Selection Mode');
-  await tab('Field Selection');
   await expectText('Could not load fields. Saved selections have been kept.');
   mocks['POST /api/tables/schema'] = ok;
   await button('Retry').click();
   await expectText('data.secret');
   assert.equal(requests('POST /api/tables/schema').length, 2);
-  await tab('Target Location');
-  await next();
-  await dialog.waitFor({ state: 'hidden' });
+  await saved();
   assert.deepEqual(last('PUT /api/backup/10').body.database.fields, { orders: ['id'] });
 });
 
@@ -669,6 +794,29 @@ test('a disabled backup workflow cannot be run manually', async () => {
   assert(await button('Run workflow').isDisabled());
 });
 
+test('pausing asks first, resuming does not, and the list can be filtered', async () => {
+  mocks['PUT /api/backup/10/pause'] = data({});
+  mocks['PUT /api/backup/11/resume'] = data({});
+  mocks['GET /api/backup'] = data([job, { ...allJobs[1], status: 'disabled' }]);
+  await go('/backup');
+  await page.getByRole('switch', { name: 'Schedule for ' + job.name }).click();
+  await expectText('Pause this schedule?');
+  assert.equal(requests('PUT /api/backup/10/pause').length, 0);
+  const reloaded = () =>
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/api/backup');
+  let list = reloaded();
+  await button('Pause', page.getByRole('dialog')).click();
+  await list;
+  assert.equal(requests('PUT /api/backup/10/pause').length, 1);
+  list = reloaded();
+  await page.getByRole('switch', { name: 'Schedule for Another job' }).click();
+  await list;
+  assert.equal(requests('PUT /api/backup/11/resume').length, 1);
+  await page.locator('.ant-segmented-item').filter({ hasText: 'Paused' }).click();
+  await byText(job.name).waitFor({ state: 'hidden' });
+  await expectText('Another job');
+});
+
 test('password change surfaces backend error detail without a generic status toast', async () => {
   mocks['PUT /api/updateAdminPassword'] = {
     status: 400,
@@ -734,43 +882,36 @@ test('a missing OAuth configuration keeps password sign-in available and allows 
 test('an unreadable legacy backup query cannot be silently replaced with an empty filter', async () => {
   mocks['GET /api/backup'] = data([{ ...job, query: '{"orders":' }]);
   await openEditor('/backup', 'Edit workflow');
-  await next();
-  await field('host').waitFor();
-  await next();
   await expectText(
     'The stored query could not be read. Saving is disabled to preserve the original filters.',
   );
-  await tab('Target Location');
+  assert(await button('Save changes', dialog).isDisabled());
   await next();
-  await dialog.waitFor();
+  await expectText('data.secret');
+  assert(await button('Save changes', dialog).isDisabled());
   assert.equal(requests('PUT /api/backup/10').length, 0);
 });
 
 test('a failed sync schema probe can be retried and the successful response is reused', async () => {
   const schema = mocks['POST /api/tables/schema'];
   mocks['POST /api/tables/schema'] = { status: 503, json: { success: false } };
+  mocks['GET /api/sync'] = data([{ ...task, sourceType: 'mongodb' }]);
   await openEditor('/Sync', 'Edit task');
   await next();
-  await field('sourceConn_host').waitFor();
-  await next();
-  await field('targetConn_host').waitFor();
-  await next();
-  await tab('Schema');
-  await expectText('Failed to fetch table fields');
+  await expectText('Could not load the fields of this table.');
   mocks['POST /api/tables/schema'] = schema;
   await button('Retry', dialog).click();
   await expectText('nested.validate');
-  await tab('Advanced');
-  await dialog.getByRole('switch', { name: 'Sync Indexes' }).click();
-  await tab('Query');
-  await page.getByPlaceholder('Field Name', { exact: true }).fill('code');
+  await tab('Options');
+  await dialog.getByRole('switch', { name: 'Copy indexes' }).click();
+  await tab('Count filter');
+  await page.getByPlaceholder('Field name', { exact: true }).fill('code');
   await page.getByPlaceholder('Value', { exact: true }).fill('001');
   await button('Add condition').click();
-  await tab('Schema');
+  await tab('Fields');
   await expectText('nested.validate');
   assert.equal(requests('POST /api/tables/schema').length, 2);
-  await next();
-  await dialog.waitFor({ state: 'hidden' });
+  await saved();
   const table = last('PUT /api/sync/100').body.mappings[0].tables[0];
   assert.equal(table.advancedSettings.maxRetries, 5);
   assert.equal(table.advancedSettings.syncIndexes, false);

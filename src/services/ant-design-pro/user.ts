@@ -33,7 +33,7 @@ export async function login(body: API.LoginParams, options?: RequestOptions) {
   });
 
   if (response.accessToken) {
-    saveAuthToken(response.accessToken);
+    saveAuthToken(response.accessToken, body.autoLogin !== false);
   }
 
   return response;

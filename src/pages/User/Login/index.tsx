@@ -130,7 +130,7 @@ const Login: React.FC = () => {
           </span>
         </div>
 
-        <div style={{ maxWidth: 520 }}>
+        <div style={{ maxWidth: 520, margin: 'auto 0' }}>
           <h1
             style={{
               margin: 0,
@@ -162,10 +162,6 @@ const Login: React.FC = () => {
               </li>
             ))}
           </ul>
-        </div>
-
-        <div style={{ fontSize: 12, color: '#7c8aa5' }}>
-          Tokyo → Osaka · disaster recovery for regional failover
         </div>
       </aside>
 

@@ -102,6 +102,13 @@ export default function TableConfiguration({
                 fields={schema?.map(({ name }) => name) || []}
                 conditions={filters}
                 add={(item) => onChange({ conditions: [...conditions, item] })}
+                replace={(old, item) =>
+                  onChange({
+                    conditions: conditions.map((condition) =>
+                      condition === old ? item : condition,
+                    ),
+                  })
+                }
                 remove={(item) =>
                   onChange({ conditions: conditions.filter((condition) => condition !== item) })
                 }

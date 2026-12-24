@@ -1,4 +1,4 @@
-import { DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { AutoComplete, Button, Input, Select } from 'antd';
 import React from 'react';
 
@@ -14,7 +14,17 @@ interface Props {
   onAdd: () => void;
   disabled?: boolean;
   emptyText: string;
-  rows: { field: string; operator: string; value: string; onRemove: () => void }[];
+  rows: {
+    field: string;
+    operator: string;
+    value: string;
+    onRemove: () => void;
+    /** Loads the condition into the line above. */
+    onEdit?: () => void;
+  }[];
+  /** The row being edited. It follows the line above, so there is nothing to save. */
+  editing?: number;
+  onDone?: () => void;
   /** The control for the value, which depends on the operator. */
   children: React.ReactNode;
 }
@@ -32,6 +42,8 @@ export default function FilterEditor({
   disabled,
   emptyText,
   rows,
+  editing = -1,
+  onDone,
   children,
 }: Props) {
   return (
@@ -56,22 +68,37 @@ export default function FilterEditor({
           popupMatchSelectWidth={false}
         />
         {children}
-        <Button
-          aria-label="Add condition"
-          icon={<PlusOutlined />}
-          onClick={onAdd}
-          disabled={disabled || !field.trim()}
-        >
-          Add
-        </Button>
+        {editing < 0 ? (
+          <Button
+            aria-label="Add condition"
+            icon={<PlusOutlined />}
+            onClick={onAdd}
+            disabled={disabled || !field.trim()}
+          >
+            Add
+          </Button>
+        ) : (
+          <Button aria-label="Finish editing" onClick={onDone}>
+            Done
+          </Button>
+        )}
       </div>
       {rows.length ? (
         <ul>
           {rows.map((row, index) => (
-            <li key={index}>
+            <li key={index} className={index === editing ? 'editing' : undefined}>
               <code>{row.field}</code>
               <span>{row.operator}</span>
               <code title={row.value}>{row.value}</code>
+              {row.onEdit && (
+                <Button
+                  type="text"
+                  size="small"
+                  aria-label="Edit condition"
+                  icon={<EditOutlined />}
+                  onClick={row.onEdit}
+                />
+              )}
               <Button
                 type="text"
                 size="small"

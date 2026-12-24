@@ -1007,6 +1007,19 @@ test('a failed sync schema probe can be retried and the successful response is r
   await page.getByPlaceholder('Field name', { exact: true }).fill('code');
   await page.getByPlaceholder('Value', { exact: true }).fill('001');
   await button('Add condition').click();
+  await page.getByPlaceholder('Field name', { exact: true }).fill('created_at');
+  await button('Add condition').click();
+  await page.getByPlaceholder('Field name', { exact: true }).fill('state');
+  await page.getByPlaceholder('Value', { exact: true }).fill('open');
+  await button('Add condition').click();
+  // Change the middle condition, and save the task without pressing Done.
+  await dialog.getByRole('button', { name: 'Edit condition' }).nth(1).click();
+  await dialog.getByRole('combobox', { name: 'Operator', exact: true }).press('ArrowDown');
+  await page.getByTitle('date range', { exact: true }).click();
+  await dialog.getByRole('combobox', { name: 'Date range', exact: true }).press('ArrowDown');
+  await page.getByTitle('Yesterday', { exact: true }).click();
+  await dialog.locator('li.editing').getByText('Yesterday', { exact: true }).waitFor();
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT });
   await tab('Fields');
   await expectText('nested.validate');
   assert.equal(requests('POST /api/tables/schema').length, 2);
@@ -1016,5 +1029,7 @@ test('a failed sync schema probe can be retried and the successful response is r
   assert.equal(table.advancedSettings.syncIndexes, false);
   assert.deepEqual(table.countQuery.conditions, [
     { table: 'orders', field: 'code', operator: '=', value: '001' },
+    { table: 'orders', field: 'created_at', operator: 'dateRange', value: 'Yesterday' },
+    { table: 'orders', field: 'state', operator: '=', value: 'open' },
   ]);
 });

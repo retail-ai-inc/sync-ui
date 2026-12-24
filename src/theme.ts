@@ -106,8 +106,8 @@ const theme: ThemeConfig = {
       dangerShadow: 'none',
       paddingInline: 14,
     },
-    Input: { paddingBlock: 5 },
-    InputNumber: { paddingBlock: 3 },
+    Input: { paddingBlock: 6 },
+    InputNumber: { paddingBlock: 6 },
     Select: { optionSelectedBg: '#eef3ff' },
     Modal: {
       borderRadiusLG: 14,

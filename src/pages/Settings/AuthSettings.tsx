@@ -103,21 +103,14 @@ const AuthSettings: React.FC = () => {
   };
 
   return (
-    <div style={{ padding: '20px 24px 32px', maxWidth: 1180 }}>
+    <div className="page settings-page">
       <PageHeader
         title={intl.formatMessage({ id: 'pages.settings.auth.title' })}
-        description="How people sign in to this console. The password account always works; Google sign-in is added on top of it."
+        description="Password sign-in is always available. Google sign-in is optional."
       />
 
       {loading ? (
-        <div
-          style={{
-            padding: 24,
-            background: brand.surface,
-            border: `1px solid ${brand.line}`,
-            borderRadius: 12,
-          }}
-        >
+        <div className="panel" style={{ padding: 24 }}>
           <Skeleton active paragraph={{ rows: 6 }} />
         </div>
       ) : !oauthConfig ? (

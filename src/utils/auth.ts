@@ -1,25 +1,36 @@
 export const loginPath = '/user/login';
 export const callbackPath = '/auth/google/callback';
 
-export const getToken = () => localStorage.getItem('accessToken');
+const sessionKeys = ['accessToken', 'tokenType', 'loginTime'];
+
+// A sign-in that is not remembered lives in sessionStorage, which the browser
+// clears when the tab closes. Read it first: it is the newer one in this tab.
+const tokenStore = () =>
+  sessionStorage.getItem('accessToken') === null ? localStorage : sessionStorage;
+
+export const getToken = () => tokenStore().getItem('accessToken');
 
 export function authorizationHeader() {
-  const token = getToken();
-  return token ? `${localStorage.getItem('tokenType') || 'Bearer'} ${token}` : undefined;
-}
-
-export function saveAuthToken(token: string, tokenType = 'Bearer') {
-  if (!token) return false;
-  localStorage.setItem('accessToken', token);
-  localStorage.setItem('tokenType', tokenType);
-  localStorage.setItem('loginTime', Date.now().toString());
-  return true;
+  const store = tokenStore();
+  const token = store.getItem('accessToken');
+  return token ? `${store.getItem('tokenType') || 'Bearer'} ${token}` : undefined;
 }
 
 export function removeToken() {
-  localStorage.removeItem('accessToken');
-  localStorage.removeItem('tokenType');
-  localStorage.removeItem('loginTime');
+  for (const key of sessionKeys) {
+    localStorage.removeItem(key);
+    sessionStorage.removeItem(key);
+  }
+}
+
+export function saveAuthToken(token: string, remember = true) {
+  if (!token) return false;
+  removeToken();
+  const store = remember ? localStorage : sessionStorage;
+  store.setItem('accessToken', token);
+  store.setItem('tokenType', 'Bearer');
+  store.setItem('loginTime', Date.now().toString());
+  return true;
 }
 
 export function isLoginPage(path: string) {

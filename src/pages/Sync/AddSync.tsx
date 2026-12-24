@@ -1,65 +1,61 @@
-import React, { useState, useEffect, useRef } from 'react';
-import {
-  StepsForm,
-  ProFormText,
-  ProFormSelect,
-  ProFormDependency,
-} from '@ant-design/pro-components';
-import { Alert, message, Button, Transfer } from 'antd';
-import type { FormInstance } from 'antd';
-import { addSyncTask, updateSync, testConnection } from '@/services/ant-design-pro/sync';
-import { useIntl } from '@umijs/max';
-import type { SyncConn, SyncRecord } from '@/services/ant-design-pro/syncTypes';
-import WizardModal from '@/components/WizardModal';
-import { readMapping, writeMappings } from './mappings';
-import WholeDatabaseControl from './WholeDatabaseControl';
-import TableConfiguration from './TableConfiguration';
+import React, { useMemo, useState } from 'react';
+import { Alert, Collapse, Form, Input, Select, message } from 'antd';
 import dayjs from 'dayjs';
+import { useIntl } from '@umijs/max';
+import ConnectionStatus from '@/components/ConnectionStatus';
+import TablePicker from '@/components/TablePicker';
+import WizardModal from '@/components/WizardModal';
+import { useConnectionProbe, type ProbeState } from '@/hooks/useConnectionProbe';
+import { addSyncTask, updateSync } from '@/services/ant-design-pro/sync';
+import type { SyncConn, SyncRecord } from '@/services/ant-design-pro/syncTypes';
+import { defaultPort, engines, nextPort } from './engines';
+import { readMapping, writeMappings } from './mappings';
+import ScopeControl from './ScopeControl';
+import TableConfiguration from './TableConfiguration';
 
 type Role = 'source' | 'target';
 
 function ConnectionFields({
   role,
-  testing,
+  redis,
+  state,
   onTest,
 }: {
   role: Role;
-  testing: boolean;
-  onTest: (role: Role) => void;
+  redis: boolean;
+  state: ProbeState;
+  onTest: () => void;
 }) {
-  const intl = useIntl();
   const name = role + 'Conn';
-  const prefix = role === 'source' ? 'Source' : 'Target';
-  const fields = [
-    { key: 'host', label: 'host', prompt: 'Host', required: true },
-    { key: 'port', label: 'port', prompt: 'Port', required: true },
-    { key: 'user', label: 'username', prompt: 'Username' },
-    { key: 'password', label: 'password', prompt: 'Password' },
-    { key: 'database', label: 'databaseName', prompt: 'DB', required: true },
-  ];
+  const required = (text: string) => [{ required: true, whitespace: true, message: text }];
   return (
-    <>
-      {fields.map(({ key, label, prompt, required }) => {
-        const placeholder = intl.formatMessage({ id: 'pages.sync.pleaseEnter' + prefix + prompt });
-        return (
-          <ProFormText
-            key={key}
-            name={[name, key]}
-            label={intl.formatMessage({ id: 'pages.sync.' + label })}
-            placeholder={placeholder}
-            fieldProps={
-              key === 'password'
-                ? { type: 'password', autoComplete: 'new-password' }
-                : { autoComplete: 'off' }
-            }
-            rules={required ? [{ required: true, message: placeholder }] : undefined}
-          />
-        );
-      })}
-      <Button loading={testing} onClick={() => onTest(role)}>
-        Test Connection
-      </Button>
-    </>
+    <section className="form-panel">
+      <h3>{role === 'source' ? 'Source' : 'Target'}</h3>
+      <div className="field-row wide-first">
+        <Form.Item name={[name, 'host']} label="Host" rules={required('Enter a host')}>
+          <Input autoComplete="off" placeholder="db.example.com" />
+        </Form.Item>
+        <Form.Item name={[name, 'port']} label="Port" rules={required('Enter a port')}>
+          <Input autoComplete="off" />
+        </Form.Item>
+      </div>
+      <Form.Item
+        name={[name, 'database']}
+        label={redis ? 'Database number' : 'Database'}
+        rules={required('Enter a database')}
+      >
+        <Input autoComplete="off" placeholder={redis ? '0' : undefined} />
+      </Form.Item>
+      <div className="field-row">
+        <Form.Item name={[name, 'user']} label="Username">
+          <Input autoComplete="off" />
+        </Form.Item>
+        <Form.Item name={[name, 'password']} label="Password">
+          <Input type="password" autoComplete="new-password" />
+        </Form.Item>
+      </div>
+      <ConnectionStatus state={state} onTest={onTest} />
+    </section>
   );
 }
 
@@ -69,34 +65,131 @@ interface AddSyncProps {
   onCancel: () => void;
 }
 
+const connectionOf = (conn: SyncConn = {}) => ({
+  host: conn.host || '',
+  port: String(conn.port ?? ''),
+  database: String(conn.database ?? ''),
+  user: conn.user || '',
+  password: conn.password || '',
+});
+
 const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
   const intl = useIntl();
-  const formRef = useRef<FormInstance>();
-  // Each dialog owns its credentials. Closing it also discards its schema cache.
-  const [sourceType, setSourceType] = useState(record?.sourceType || 'mysql');
-  const [sourceConn, setSourceConn] = useState<Required<SyncConn>>();
-  const [currentStep, setCurrentStep] = useState(0);
-  const [testing, setTesting] = useState(false);
-  const testRequest = useRef<AbortController>();
-  useEffect(() => () => testRequest.current?.abort(), []);
+  const [form] = Form.useForm<SyncRecord>();
+  const taskId = record?.id?.toString() ?? '';
+  const [initial] = useState(() => {
+    const sourceType = record?.sourceType || 'mysql';
+    const port = record ? undefined : defaultPort(sourceType);
+    return {
+      sourceType,
+      taskName: record?.taskName || '',
+      pg_replication_slot: record?.pg_replication_slot || 'sync_slot',
+      pg_plugin: record?.pg_plugin || 'pgoutput',
+      pg_publication_names: record?.pg_publication_names || 'mypub',
+      sourceConn: { port, ...record?.sourceConn },
+      targetConn: { port, ...record?.targetConn },
+    };
+  });
+  const sourceType = Form.useWatch('sourceType', form) ?? initial.sourceType;
+  const redis = sourceType === 'redis';
+  const [step, setStep] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [available, setAvailable] = useState<string[]>([]);
+  // Each dialog owns its credentials. Closing it also discards its schema cache.
+  const source = useConnectionProbe();
+  const target = useConnectionProbe();
+  const probes = { source, target };
   const [mapping, setMapping] = useState(() => readMapping(record?.mappings?.[0]));
   const [wholeDatabase, setWholeDatabase] = useState(!!record && !mapping.keys.length);
-  const taskId = record?.id?.toString() ?? '';
+  const [active, setActive] = useState('');
+  const current = mapping.keys.includes(active) ? active : mapping.keys[0];
   const changeMapping = (patch: Partial<typeof mapping>) =>
     setMapping((previous) => ({ ...previous, ...patch }));
-  const missing = React.useMemo(() => {
-    const names = new Set(available);
-    return mapping.keys.filter((name) => !names.has(name));
-  }, [available, mapping.keys]);
-  const tableData = React.useMemo(
-    () => [...available, ...missing].map((key) => ({ key, title: key })),
-    [available, missing],
-  );
 
-  const handleSubmit = async (values: SyncRecord) => {
-    if (saving) return false;
+  const missing = useMemo(() => {
+    const names = new Set(source.tables);
+    return source.status === 'ok' ? mapping.keys.filter((name) => !names.has(name)) : [];
+  }, [source.status, source.tables, mapping.keys]);
+  const notes = useMemo(() => {
+    const filters = new Map<string, number>();
+    for (const { table } of mapping.conditions) filters.set(table, (filters.get(table) || 0) + 1);
+    return (name: string) => {
+      const secured = Object.values(mapping.security[name] || {}).filter(
+        (option) => option.encrypt || option.mask,
+      ).length;
+      const filtered = filters.get(name) || 0;
+      return [secured && `${secured} protected`, filtered && 'count filter']
+        .filter(Boolean)
+        .join(' · ');
+    };
+  }, [mapping.conditions, mapping.security]);
+
+  const probe = (role: Role, force = false) => {
+    const values: SyncRecord = form.getFieldsValue(true);
+    const connection = connectionOf(values[`${role}Conn`]);
+    return probes[role].test(
+      { dbType: values.sourceType || '', ...connection, taskId, role },
+      force,
+    );
+  };
+
+  const testOne = async (role: Role) => {
+    try {
+      await form.validateFields(['host', 'port', 'database'].map((key) => [`${role}Conn`, key]));
+    } catch {
+      return;
+    }
+    probe(role, true);
+  };
+
+  const validate = async () => {
+    try {
+      await form.validateFields();
+      return true;
+    } catch {
+      setStep(0);
+      return false;
+    }
+  };
+
+  const connect = async () => {
+    const results = await Promise.all([probe('source'), probe('target')]);
+    if (results.every(Boolean)) return true;
+    setStep(0);
+    return false;
+  };
+
+  const goTo = async (next: number) => {
+    if (next > step && !((await validate()) && (await connect()))) return;
+    setStep(next);
+  };
+
+  // Renaming a task does not need the databases to be reachable.
+  const connectionsChanged = (values: SyncRecord) =>
+    !record ||
+    values.sourceType !== record.sourceType ||
+    (['sourceConn', 'targetConn'] as const).some(
+      (key) =>
+        JSON.stringify(connectionOf(values[key])) !== JSON.stringify(connectionOf(record[key])),
+    );
+
+  const save = async () => {
+    if (saving || !(await validate())) return;
+    const values: SyncRecord = form.getFieldsValue(true);
+    if (!redis && !wholeDatabase && !mapping.keys.length) {
+      setStep(1);
+      message.error('Select at least one table, or choose the whole database.');
+      return;
+    }
+    if (connectionsChanged(values) && !(await connect())) return;
+
+    // Redis tasks replicate a whole database. Keep any names an older task stored.
+    const keys = redis
+      ? record?.sourceType === 'redis'
+        ? mapping.keys
+        : []
+      : wholeDatabase
+        ? []
+        : mapping.keys;
     const postgres = values.sourceType === 'postgresql';
     const payload: SyncRecord = {
       ...record,
@@ -107,13 +200,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       pg_replication_slot: postgres ? values.pg_replication_slot : undefined,
       pg_plugin: postgres ? values.pg_plugin : undefined,
       pg_publication_names: postgres ? values.pg_publication_names : undefined,
-      ...writeMappings(
-        record,
-        wholeDatabase ? [] : mapping.keys,
-        mapping.security,
-        mapping.settings,
-        mapping.conditions,
-      ),
+      ...writeMappings(record, keys, mapping.security, mapping.settings, mapping.conditions),
       lastUpdateTime: dayjs().format('YYYY-MM-DD HH:mm:ss'),
     };
 
@@ -127,246 +214,155 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
         intl.formatMessage({ id: taskId ? 'pages.sync.updateSucesss' : 'pages.sync.addSucesss' }),
       );
       onSuccess();
-      return true;
     } catch {
       message.error(
         intl.formatMessage({ id: taskId ? 'pages.sync.updateFailed' : 'pages.sync.addFailed' }),
       );
-      return false;
     } finally {
       setSaving(false);
     }
   };
 
-  const probe = async (role: Role, advance = false) => {
-    if (testRequest.current) return false;
-    const conn: SyncConn = formRef.current?.getFieldValue(`${role}Conn`) || {};
-    if (!conn.host || !conn.port || !conn.database) {
-      message.error(
-        intl.formatMessage({
-          id: role === 'source' ? 'pages.sync.completeSourceConn' : 'pages.sync.completeTargetConn',
-        }),
-      );
-      return false;
-    }
-    const connection = {
-      host: conn.host,
-      port: conn.port,
-      database: conn.database,
-      user: conn.user || '',
-      password: conn.password || '',
-    };
-    const prefix = `pages.sync.${role}Conn${advance ? 'Auto' : ''}`;
-    const controller = new AbortController();
-    testRequest.current = controller;
-    setTesting(true);
-    try {
-      const result = await testConnection(
-        { dbType: sourceType, ...connection, taskId, role },
-        controller.signal,
-      );
-      if (controller.signal.aborted) return false;
-      if (!result.success) throw new Error();
-      if (role === 'source') {
-        setSourceConn(connection);
-        setAvailable(result.data.tables ?? []);
-      }
-      message.success(intl.formatMessage({ id: prefix + 'Success' }));
-      return true;
-    } catch {
-      if (controller.signal.aborted) return false;
-      message.error(intl.formatMessage({ id: prefix + 'Failed' }));
-      return false;
-    } finally {
-      testRequest.current = undefined;
-      if (!controller.signal.aborted) setTesting(false);
-    }
+  const changeEngine = (engine: string) => {
+    const values: SyncRecord = form.getFieldsValue(true);
+    form.setFieldsValue({
+      sourceConn: { port: nextPort(values.sourceConn?.port, engine) },
+      targetConn: { port: nextPort(values.targetConn?.port, engine) },
+    });
+    source.reset();
+    target.reset();
   };
 
   return (
-    <StepsForm
-      formRef={formRef}
-      onFinish={handleSubmit}
-      formProps={{
-        preserve: true,
-        validateTrigger: [],
-        autoComplete: 'off',
-      }}
-      current={currentStep}
-      onCurrentChange={setCurrentStep}
-      stepsProps={{ size: 'small' }}
-      stepsFormRender={(dom, submitter) => (
-        <WizardModal
-          title={
-            taskId
-              ? intl.formatMessage({ id: 'pages.sync.editConfig' })
-              : intl.formatMessage({ id: 'pages.sync.addConfig' })
-          }
-          step={currentStep}
-          footer={submitter}
-          saving={saving}
-          onCancel={onCancel}
-          width={860}
-        >
-          {dom}
-        </WizardModal>
-      )}
+    <WizardModal
+      title={intl.formatMessage({ id: taskId ? 'pages.sync.editConfig' : 'pages.sync.addConfig' })}
+      steps={redis ? ['Connections'] : ['Connections', 'Tables']}
+      step={step}
+      onStep={goTo}
+      editing={!!record}
+      createText="Create and start"
+      busy={source.status === 'testing' || target.status === 'testing'}
+      saving={saving}
+      onSave={save}
+      onCancel={onCancel}
     >
-      <StepsForm.StepForm
-        name="dataSourceTypeStep"
-        title={intl.formatMessage({ id: 'pages.sync.sourceTypeStep' })}
-        initialValues={{
-          sourceType: record?.sourceType || 'mysql',
-          taskName: record?.taskName || '',
-          pg_replication_slot: record?.pg_replication_slot || 'sync_slot',
-          pg_plugin: record?.pg_plugin || 'pgoutput',
-          pg_publication_names: record?.pg_publication_names || 'mypub',
+      <Form
+        form={form}
+        layout="vertical"
+        autoComplete="off"
+        requiredMark={false}
+        initialValues={initial}
+        disabled={saving}
+        onValuesChange={(changed: Partial<SyncRecord>) => {
+          if (changed.sourceConn) source.reset();
+          if (changed.targetConn) target.reset();
         }}
-        onFinish={async (values) => {
-          setSourceType(values.sourceType);
-          return true;
-        }}
+        hidden={step !== 0}
       >
-        <ProFormText
-          name="taskName"
-          label={intl.formatMessage({ id: 'pages.sync.taskName' })}
-          placeholder={intl.formatMessage({ id: 'pages.sync.pleaseEnterTaskName' })}
-          fieldProps={{ autoComplete: 'off' }}
-          rules={[
-            {
-              required: true,
-              message: intl.formatMessage({ id: 'pages.sync.pleaseEnterTaskName' }),
-            },
-          ]}
-        />
-        <ProFormSelect
-          name="sourceType"
-          label={intl.formatMessage({ id: 'pages.sync.sourceType' })}
-          rules={[
-            {
-              required: true,
-              message: intl.formatMessage({ id: 'pages.sync.pleaseSelectSourceType' }),
-            },
-          ]}
-          options={[
-            { label: 'mongodb', value: 'mongodb' },
-            { label: 'mysql', value: 'mysql' },
-            { label: 'mariadb', value: 'mariadb' },
-            { label: 'postgresql', value: 'postgresql' },
-            { label: 'redis', value: 'redis' },
-          ]}
-        />
-
-        <ProFormDependency name={['sourceType']}>
-          {({ sourceType }) => {
-            switch (sourceType) {
-              case 'postgresql':
-                return (
-                  <>
-                    <ProFormText
-                      name="pg_replication_slot"
-                      label="PostgreSQL Replication Slot"
-                      fieldProps={{ autoComplete: 'off' }}
-                    />
-                    <ProFormText
-                      name="pg_plugin"
-                      label="PostgreSQL Plugin"
-                      fieldProps={{ autoComplete: 'off' }}
-                    />
-                    <ProFormText
-                      name="pg_publication_names"
-                      label="PostgreSQL Publication Names"
-                      fieldProps={{ autoComplete: 'off' }}
-                    />
-                  </>
-                );
-              default:
-                return null;
-            }
-          }}
-        </ProFormDependency>
-      </StepsForm.StepForm>
-
-      <StepsForm.StepForm
-        name="sourceConnStep"
-        title={intl.formatMessage({ id: 'pages.sync.sourceDBConnStep' })}
-        initialValues={{ sourceConn: record?.sourceConn || {} }}
-        onFinish={() => probe('source', true)}
-      >
-        <ConnectionFields role="source" testing={testing} onTest={probe} />
-      </StepsForm.StepForm>
-
-      <StepsForm.StepForm
-        name="targetConnStep"
-        title={intl.formatMessage({ id: 'pages.sync.targetDBConnStep' })}
-        initialValues={{ targetConn: record?.targetConn || {} }}
-        onFinish={() => probe('target', true)}
-      >
-        <ConnectionFields role="target" testing={testing} onTest={probe} />
-      </StepsForm.StepForm>
-
-      <StepsForm.StepForm
-        name="mappingStep"
-        title={intl.formatMessage({ id: 'pages.sync.tableMappingStep' })}
-      >
-        <WholeDatabaseControl
-          checked={wholeDatabase}
-          label={intl.formatMessage({ id: 'pages.sync.wholeDatabaseLabel' })}
-          description={intl.formatMessage({ id: 'pages.sync.wholeDatabaseHelp' })}
-          onChange={setWholeDatabase}
-          clearSelection={() => changeMapping({ keys: [] })}
-        />
-        {!wholeDatabase && !mapping.keys.length && (
-          <Alert
-            showIcon
-            type="warning"
-            message="Saving with no tables selected will replicate the whole database."
-          />
-        )}
-        {(record?.mappings?.length ?? 0) > 1 && (
-          <Alert
-            showIcon
-            type="info"
-            message="Only the first mapping is shown. Other mappings will be preserved."
-          />
-        )}
-        {!wholeDatabase && (
-          <>
-            {missing.length > 0 && (
-              <Alert
-                showIcon
-                type="warning"
-                message={`Not returned by this connection: ${missing.join(', ')}. Still selected until removed.`}
-              />
-            )}
-            <Transfer
-              dataSource={tableData}
-              titles={[
-                intl.formatMessage({ id: 'pages.sync.availableTables' }),
-                intl.formatMessage({ id: 'pages.sync.selectedTables' }),
-              ]}
-              targetKeys={mapping.keys}
-              onChange={(keys) => changeMapping({ keys: keys.map(String) })}
-              render={(item) => item.title}
-              listStyle={{ width: 300, height: 300 }}
-              showSearch
-              filterOption={(query, option) =>
-                option.title.toLowerCase().includes(query.toLowerCase())
-              }
+        <div className="field-row">
+          <Form.Item
+            name="taskName"
+            label="Task name"
+            rules={[{ required: true, whitespace: true, message: 'Enter a task name' }]}
+          >
+            <Input autoFocus autoComplete="off" placeholder="orders-tokyo-to-osaka" />
+          </Form.Item>
+          <Form.Item name="sourceType" label="Database engine">
+            <Select options={engines} onChange={changeEngine} />
+          </Form.Item>
+        </div>
+        <div className="form-panels">
+          {(['source', 'target'] as const).map((role) => (
+            <ConnectionFields
+              key={role}
+              role={role}
+              redis={redis}
+              state={probes[role]}
+              onTest={() => testOne(role)}
             />
-            {currentStep === 3 && mapping.keys.length > 0 && sourceConn && (
-              <TableConfiguration
-                mapping={mapping}
-                onChange={changeMapping}
-                sourceType={sourceType}
-                taskId={taskId}
-                connection={sourceConn}
-              />
-            )}
-          </>
+          ))}
+        </div>
+        {redis && (
+          <p className="input-note">
+            A Redis task copies the whole database, so there are no tables to choose.
+          </p>
         )}
-      </StepsForm.StepForm>
-    </StepsForm>
+        {sourceType === 'postgresql' && (
+          <Collapse
+            ghost
+            size="small"
+            className="more-options"
+            items={[
+              {
+                key: 'postgresql',
+                label: 'PostgreSQL replication options',
+                forceRender: true,
+                children: (
+                  <div className="field-row thirds">
+                    <Form.Item name="pg_replication_slot" label="Replication slot">
+                      <Input autoComplete="off" />
+                    </Form.Item>
+                    <Form.Item name="pg_plugin" label="Output plugin">
+                      <Input autoComplete="off" />
+                    </Form.Item>
+                    <Form.Item name="pg_publication_names" label="Publications">
+                      <Input autoComplete="off" />
+                    </Form.Item>
+                  </div>
+                ),
+              },
+            ]}
+          />
+        )}
+      </Form>
+
+      {step === 1 && (
+        <div className="wizard-stack">
+          <ScopeControl wholeDatabase={wholeDatabase} onChange={setWholeDatabase} />
+          {(record?.mappings?.length ?? 0) > 1 && (
+            <Alert
+              showIcon
+              type="info"
+              message="Only the first mapping is shown. Other mappings will be preserved."
+            />
+          )}
+          {!wholeDatabase && (
+            <>
+              {missing.length > 0 && (
+                <Alert
+                  showIcon
+                  type="warning"
+                  message={`Not found on the source: ${missing.join(', ')}. Still selected until removed.`}
+                />
+              )}
+              <div className="split-panel">
+                <TablePicker
+                  tables={source.tables}
+                  selected={mapping.keys}
+                  onSelect={(keys) => changeMapping({ keys })}
+                  active={current}
+                  onActivate={setActive}
+                  describe={notes}
+                />
+                {current && source.params ? (
+                  <TableConfiguration
+                    table={current}
+                    mapping={mapping}
+                    onChange={changeMapping}
+                    connection={source.params}
+                    taskId={taskId}
+                  />
+                ) : (
+                  <div className="split-panel-empty">
+                    Select a table to set how its fields are protected.
+                  </div>
+                )}
+              </div>
+            </>
+          )}
+        </div>
+      )}
+    </WizardModal>
   );
 };
 

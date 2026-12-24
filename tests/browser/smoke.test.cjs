@@ -97,6 +97,8 @@ const notifications = {
   rowCountMonitoring: true,
   dailyReport: true,
   dailyReportTime: '00:05',
+  backupReport: false,
+  backupReportTime: '07:00',
   slackWebhookUrl: '********',
   slackChannel: '#sync',
 };
@@ -466,6 +468,32 @@ test('notification settings keep a masked webhook and replace or remove it on re
   await webhook.fill('');
   await expectText('Without a webhook, nothing is sent.');
   assert.equal((await sent(3)).slackWebhookUrl, '');
+});
+
+test('the backup report has its own time, and is left out for a server without it', async () => {
+  await go('/settings/notifications');
+  const time = page.locator('#backupReportTime');
+  assert(await time.isDisabled());
+  await page.locator('#backupReport').click();
+  await time.fill('08:15');
+  await time.press('Enter');
+  if (process.env.SHOT) await page.screenshot({ path: process.env.SHOT, fullPage: true });
+  await button('Save').click();
+  await page.getByText('No unsaved changes.').waitFor();
+  assert.deepEqual(last('PUT /api/settings/notifications').body, {
+    ...notifications,
+    backupReport: true,
+    backupReportTime: '08:15',
+  });
+
+  const { backupReport, backupReportTime, ...older } = notifications;
+  mocks['GET /api/settings/notifications'] = data(older);
+  await go('/settings/notifications');
+  await page.locator('#dailyReport').click();
+  assert.equal(await page.getByText('Backup report', { exact: true }).count(), 0);
+  await button('Save').click();
+  await page.getByText('No unsaved changes.').waitFor();
+  assert.deepEqual(last('PUT /api/settings/notifications').body, { ...older, dailyReport: false });
 });
 
 test('Google settings preserve a masked secret and accept a local JSON upload', async () => {

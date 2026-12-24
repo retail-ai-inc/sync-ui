@@ -33,6 +33,28 @@ const Toggle = ({
   </div>
 );
 
+const TimeOfDay = ({ name, disabled }: { name: keyof Settings; disabled: boolean }) => (
+  <Form.Item
+    label="Send at (Japan time)"
+    name={name}
+    getValueProps={(value?: string) => ({
+      value: value ? dayjs(`2000-01-01T${value}`) : undefined,
+    })}
+    normalize={(time?: dayjs.Dayjs) => time?.format('HH:mm')}
+    style={{ marginBottom: 0 }}
+  >
+    <TimePicker
+      allowClear={false}
+      needConfirm={false}
+      showNow={false}
+      format="HH:mm"
+      disabled={disabled}
+      // Enter confirms the time. It must not also submit the form.
+      onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
+    />
+  </Form.Item>
+);
+
 const isWebhook = (value: string) => {
   try {
     return new URL(value).protocol === 'https:';
@@ -53,6 +75,7 @@ const NotificationSettings: React.FC = () => {
 
   const counting = Form.useWatch('rowCountMonitoring', form);
   const reporting = Form.useWatch('dailyReport', form);
+  const backups = Form.useWatch('backupReport', form);
   const webhook = Form.useWatch('slackWebhookUrl', form);
 
   const load = useCallback(async () => {
@@ -144,34 +167,32 @@ const NotificationSettings: React.FC = () => {
                 hint="Covers MongoDB tables whose count filter has a daily date condition. Differences and failed counts come first."
                 disabled={locked || !counting}
               />
-              <Form.Item
-                label="Send at (Japan time)"
-                name="dailyReportTime"
-                getValueProps={(value?: string) => ({
-                  value: value ? dayjs(`2000-01-01T${value}`) : undefined,
-                })}
-                normalize={(time?: dayjs.Dayjs) => time?.format('HH:mm')}
-                style={{ marginBottom: 0 }}
-              >
-                <TimePicker
-                  allowClear={false}
-                  needConfirm={false}
-                  showNow={false}
-                  format="HH:mm"
-                  disabled={locked || !counting || !reporting}
-                  // Enter confirms the time. It must not also submit the form.
-                  onKeyDown={(event) => event.key === 'Enter' && event.preventDefault()}
-                />
-              </Form.Item>
+              <TimeOfDay name="dailyReportTime" disabled={locked || !counting || !reporting} />
             </div>
           </SectionCard>
+
+          {loaded.backupReport !== undefined && (
+            <SectionCard
+              title="Backup report"
+              description="One message a day on the backups of the last 24 hours."
+            >
+              <div className="settings-stack">
+                <Toggle
+                  name="backupReport"
+                  label="Send the backup report to Slack"
+                  hint="Lists the backups that failed or did not run, then the rows and size of each one that completed."
+                />
+                <TimeOfDay name="backupReportTime" disabled={locked || !backups} />
+              </div>
+            </SectionCard>
+          )}
 
           <SectionCard
             title="Slack"
             description="Also used by the alerts about delays and differences."
           >
             <div className="settings-stack">
-              {counting && reporting && !webhook?.trim() && (
+              {((counting && reporting) || backups) && !webhook?.trim() && (
                 <Alert type="warning" showIcon message="Without a webhook, nothing is sent." />
               )}
               <Form.Item

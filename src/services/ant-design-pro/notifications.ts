@@ -9,6 +9,10 @@ export interface NotificationSettings {
   dailyReport: boolean;
   /** A time of day in Japan, as "HH:mm". */
   dailyReportTime: string;
+  /** Sends how the backups of the last 24 hours went. A server before this report omits both. */
+  backupReport?: boolean;
+  /** A time of day in Japan, as "HH:mm". */
+  backupReportTime?: string;
   /** An empty string removes the stored webhook. */
   slackWebhookUrl: string;
   slackChannel: string;

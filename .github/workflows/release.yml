@@ -1,6 +1,6 @@
 name: Release
 
-# A pull request builds the package, to show that it still builds. A version tag
+# Pull requests verify the console without publishing it. A version tag
 # builds it and publishes it as a release, which is where sync downloads it from.
 on:
   pull_request:
@@ -24,7 +24,22 @@ jobs:
 
       - run: yarn install --frozen-lockfile
 
+      - name: Lint and check TypeScript
+        if: github.event_name == 'pull_request'
+        run: npm run lint
+
+      - name: Run Jest
+        if: github.event_name == 'pull_request'
+        run: npm test -- --ci --runInBand
+
       - run: yarn build
+
+      - name: Test the production build in Chromium
+        if: github.event_name == 'pull_request'
+        run: |
+          npm --prefix tests/browser ci
+          ./tests/browser/node_modules/.bin/playwright-core install --with-deps --only-shell chromium
+          npm run test:browser
 
       # The archive holds a top-level dist/, which is the layout sync unpacks.
       - name: Package

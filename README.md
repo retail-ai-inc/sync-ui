@@ -1,6 +1,28 @@
 # Sync UI
 
-Sync UI is the web console for replication tasks, scheduled backups, Google sign-in and replication settings. It uses React 18, Umi Max and Ant Design.
+[![Latest release](https://img.shields.io/github/v/release/retail-ai-inc/sync-ui)](https://github.com/retail-ai-inc/sync-ui/releases/latest)
+![React 18](https://img.shields.io/badge/React-18-20232a?logo=react)
+![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
+![Ant Design](https://img.shields.io/badge/Ant_Design-1677ff?logo=antdesign&logoColor=white)
+
+Sync UI is the web console for [Sync](https://github.com/retail-ai-inc/sync). Use it to configure database replication and schedule backups. The Sync server runs the jobs, so you can close the browser after saving a task.
+
+- **Replication** — Test source and destination connections, map tables or collections, and monitor task status.
+- **Backups** — Choose fields, filter records, and set an export schedule.
+- **Administration** — Manage sign-in, replication settings, and Slack notifications.
+
+## How it works
+
+```mermaid
+flowchart TD
+    UI["Sync UI in the browser"] -->|"/api/*"| API["Sync HTTP API"]
+    API --> Jobs["Sync workers and scheduler"]
+    Source["Source database"] --> Jobs
+    Jobs -->|Replication| Target["Target database"]
+    Jobs -->|Backup| GCS["Cloud Storage"]
+```
+
+The console uses React 18, TypeScript, Umi Max and Ant Design. For a local setup, run the [Sync backend](https://github.com/retail-ai-inc/sync#readme) alongside the UI. The browser regression suite uses simulated API responses and runs independently.
 
 ## Run locally
 
@@ -64,7 +86,7 @@ SYNC_UI_DIST=/path/to/dist npm run test:browser
 
 ## Release
 
-The [release workflow](.github/workflows/release.yml) checks the build on pull requests. Pushing a version tag publishes `dist.zip` and `dist.zip.sha256` to GitHub Releases. For example, after verifying the intended commit and choosing an unused version, run the following commands.
+The [release workflow](.github/workflows/release.yml) runs ESLint, Prettier, TypeScript and Jest on pull requests, then builds the console and runs the Chromium suite against that build. Pushing a version tag publishes `dist.zip` and `dist.zip.sha256` to GitHub Releases. For example, after verifying the intended commit and choosing an unused version, run the following commands.
 
 ```bash
 git tag v1.2.0

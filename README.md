@@ -1,9 +1,6 @@
 # Sync UI
 
-[![Latest release](https://img.shields.io/github/v/release/retail-ai-inc/sync-ui)](https://github.com/retail-ai-inc/sync-ui/releases/latest)
-![React 18](https://img.shields.io/badge/React-18-20232a?logo=react)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white)
-![Ant Design](https://img.shields.io/badge/Ant_Design-1677ff?logo=antdesign&logoColor=white)
+[![Latest release](https://img.shields.io/github/v/release/retail-ai-inc/sync-ui)](https://github.com/retail-ai-inc/sync-ui/releases/latest) ![React 18](https://img.shields.io/badge/React-18-20232a?logo=react) ![TypeScript](https://img.shields.io/badge/TypeScript-3178c6?logo=typescript&logoColor=white) ![Ant Design](https://img.shields.io/badge/Ant_Design-1677ff?logo=antdesign&logoColor=white)
 
 Sync UI is the web console for [Sync](https://github.com/retail-ai-inc/sync). Use it to configure database replication and schedule backups. The Sync server runs the jobs, so you can close the browser after saving a task.
 

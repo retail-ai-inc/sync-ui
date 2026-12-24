@@ -23,7 +23,6 @@ import {
   Tabs,
   Badge,
   Empty,
-  Tooltip,
 } from 'antd';
 import {
   LockOutlined,
@@ -34,7 +33,6 @@ import {
   SecurityScanOutlined,
   SettingOutlined,
   TableOutlined,
-  InfoCircleOutlined,
 } from '@ant-design/icons';
 import type { TransferDirection } from 'antd/es/transfer';
 import type { FormInstance } from 'antd';
@@ -101,11 +99,7 @@ interface SyncRecord {
   // Potential DB-specific parameters if the record is loaded for editing
   pg_replication_slot?: string;
   pg_plugin?: string;
-  pg_position_path?: string;
   pg_publication_names?: string;
-  mysql_position_path?: string;
-  mongodb_resume_token_path?: string;
-  redis_position_path?: string;
 }
 
 // 全局变量存储源数据库类型和连接信息
@@ -520,11 +514,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       // DB-specific parameters from 'values' (ensure these are optional in SyncRecord or handle undefined)
       pg_replication_slot: values.pg_replication_slot,
       pg_plugin: values.pg_plugin,
-      pg_position_path: values.pg_position_path,
       pg_publication_names: values.pg_publication_names,
-      mysql_position_path: values.mysql_position_path,
-      mongodb_resume_token_path: values.mongodb_resume_token_path,
-      redis_position_path: values.redis_position_path,
 
       // Mappings constructed above (now includes per-table advancedSettings)
       mappings: mappings,
@@ -540,43 +530,27 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
     //    (Ensures only relevant params are sent, assuming optional fields in SyncRecord)
     switch (dbType) {
       case 'postgresql':
-        payload.mysql_position_path = undefined;
-        payload.mongodb_resume_token_path = undefined;
-        payload.redis_position_path = undefined;
         break;
       case 'mysql':
-      case 'mariadb': // Mariadb uses mysql_position_path
+      case 'mariadb':
         payload.pg_replication_slot = undefined;
         payload.pg_plugin = undefined;
-        payload.pg_position_path = undefined;
         payload.pg_publication_names = undefined;
-        payload.mongodb_resume_token_path = undefined;
-        payload.redis_position_path = undefined;
         break;
       case 'mongodb':
         payload.pg_replication_slot = undefined;
         payload.pg_plugin = undefined;
-        payload.pg_position_path = undefined;
         payload.pg_publication_names = undefined;
-        payload.mysql_position_path = undefined;
-        payload.redis_position_path = undefined;
         break;
       case 'redis':
         payload.pg_replication_slot = undefined;
         payload.pg_plugin = undefined;
-        payload.pg_position_path = undefined;
         payload.pg_publication_names = undefined;
-        payload.mysql_position_path = undefined;
-        payload.mongodb_resume_token_path = undefined;
         break;
       default: // If dbType is something else, all specific params are undefined
         payload.pg_replication_slot = undefined;
         payload.pg_plugin = undefined;
-        payload.pg_position_path = undefined;
         payload.pg_publication_names = undefined;
-        payload.mysql_position_path = undefined;
-        payload.mongodb_resume_token_path = undefined;
-        payload.redis_position_path = undefined;
         break;
     }
 
@@ -1199,12 +1173,7 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
           taskName: record?.taskName || '',
           pg_replication_slot: record?.pg_replication_slot || 'sync_slot',
           pg_plugin: record?.pg_plugin || 'pgoutput',
-          pg_position_path: record?.pg_position_path || '/tmp/state/pg_position',
           pg_publication_names: record?.pg_publication_names || 'mypub',
-          mysql_position_path: record?.mysql_position_path || '/tmp/state/mysql_position',
-          mongodb_resume_token_path:
-            record?.mongodb_resume_token_path || '/tmp/state/mongodb_resume_token',
-          redis_position_path: record?.redis_position_path || '/tmp/state/redis_position',
         }}
         onFinish={async (values) => {
           globalSourceType = values.sourceType || '';
@@ -1265,55 +1234,11 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
                       fieldProps={{ autoComplete: 'off' }}
                     />
                     <ProFormText
-                      name="pg_position_path"
-                      label="PostgreSQL Position Path"
-                      fieldProps={{ autoComplete: 'off' }}
-                    />
-                    <ProFormText
                       name="pg_publication_names"
                       label="PostgreSQL Publication Names"
                       fieldProps={{ autoComplete: 'off' }}
                     />
                   </>
-                );
-              case 'mysql':
-                return (
-                  <ProFormText
-                    name="mysql_position_path"
-                    label="MySQL Position Path"
-                    fieldProps={{ autoComplete: 'off' }}
-                  />
-                );
-              case 'mariadb':
-                return (
-                  <ProFormText
-                    name="mysql_position_path"
-                    label="MariaDB Position Path"
-                    fieldProps={{ autoComplete: 'off' }}
-                  />
-                );
-              case 'mongodb':
-                return (
-                  <ProFormText
-                    name="mongodb_resume_token_path"
-                    label={
-                      <span>
-                        MongoDB Checkpoint Path{' '}
-                        <Tooltip title="Specifies the file path for storing MongoDB checkpoint logs and position data. This path is used to track the resume token for change stream operations, ensuring data consistency during synchronization restarts.">
-                          <InfoCircleOutlined style={{ color: '#1890ff' }} />
-                        </Tooltip>
-                      </span>
-                    }
-                    fieldProps={{ autoComplete: 'off' }}
-                  />
-                );
-              case 'redis':
-                return (
-                  <ProFormText
-                    name="redis_position_path"
-                    label="Redis Position Path"
-                    fieldProps={{ autoComplete: 'off' }}
-                  />
                 );
               default:
                 return null;

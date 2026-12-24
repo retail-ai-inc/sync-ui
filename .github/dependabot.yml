@@ -1,0 +1,13 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directories: ['/', '/tests/browser']
+    schedule:
+      interval: weekly
+    # Security updates only. Most packages here come with Umi, which sets their versions.
+    open-pull-requests-limit: 0
+    groups:
+      # One pull request for all of them. One per package conflicts in yarn.lock.
+      security:
+        applies-to: security-updates
+        patterns: ['*']

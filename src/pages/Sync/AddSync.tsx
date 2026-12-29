@@ -347,6 +347,14 @@ const AddSync: React.FC<AddSyncProps> = ({ record, onSuccess, onCancel }) => {
       {step === 1 && (
         <div className="wizard-stack">
           {!pair && <ScopeControl wholeDatabase={wholeDatabase} onChange={setAllTables} />}
+          {pair && (
+            <Alert
+              showIcon
+              type="warning"
+              message="Do not change the primary key while this task exists"
+              description="Data may become inconsistent. To change it, delete the task, change the primary key, clean up the old target data, then create the task again."
+            />
+          )}
           {(record?.mappings?.length ?? 0) > 1 && (
             <Alert
               showIcon

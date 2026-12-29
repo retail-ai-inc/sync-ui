@@ -704,6 +704,7 @@ test('moving a pattern to another database saves the tables that database has', 
 test('ignoring deletes is offered only where the replicator supports it', async () => {
   await openEditor('/Sync', 'Edit task');
   await next();
+  assert.equal(await byText('Do not change the primary key while this task exists').count(), 0);
   await tab('Options');
   await expectText('Rows deleted on the source are also deleted on the target.');
   assert.equal(await dialog.getByRole('switch', { name: 'Ignore deletes' }).count(), 0);
@@ -739,6 +740,7 @@ test('a MySQL to MongoDB task probes each side with its own engine', async () =>
   }
   await next();
   await expectText('users');
+  await expectText('Do not change the primary key while this task exists');
   assert.equal(await byText('_sync_direction_lock').count(), 0);
   assert.equal(await dialog.getByRole('radio', { name: /Whole database/ }).count(), 0);
   assert.deepEqual(
